@@ -178,7 +178,7 @@ select{padding:10px;font-size:16px}
 
 <script>
 /* ===== Программа 4.0: верх / низ, 4 тренировки, 12 недель (из andrey_program_12_weeks.xlsx) ===== */
-const PROGRAM_VERSION = "4.4";
+const PROGRAM_VERSION = "4.5";
 const START_DEFAULT = "2026-10-12";
 const BLOCKS = {
   b1:{name:"Б1 Накопление", color:"green", k:0},
@@ -1077,6 +1077,7 @@ const BAR_EX = new Set(["bench","squat","rdl","cg-bench","bb-curl","hip-thrust"]
 const BAR_MAIN = new Set(["bench","squat","rdl","cg-bench"]);
 const BAR_LB = 45;
 const barDown = lb => Math.max(BAR_LB, BAR_LB + 10 * Math.floor((lb - BAR_LB) / 10 + 1e-6));
+const barNear = lb => Math.max(BAR_LB, BAR_LB + 10 * Math.round((lb - BAR_LB) / 10));
 const barUp = lb => Math.max(BAR_LB, BAR_LB + 10 * Math.ceil((lb - BAR_LB) / 10 - 1e-6));
 const repsPlus = r => String(r).replace(/\d+/g, n => +n + 1);
 function gymWeight(e, d){
@@ -1086,10 +1087,10 @@ function gymWeight(e, d){
   if (kg == null) return b.w;
   if (!(d.place === "sea" && d.unit === "lb")) return d.unit === "lb" ? snapU(kg, "lb") : kg;
   if (BAR_EX.has(e.id)) {
-    const lb = b.up ? barUp(kg / LB) : barDown(kg / LB), w = fromU(lb, "lb");
+    const lb = b.up ? barUp(kg / LB) : barNear(kg / LB), w = fromU(lb, "lb");
     if (b.up && !e.main) { e.hint = `+10 lb: в прошлый раз верх диапазона во всех подходах. Начните снова с ${range(b.reps)[0]} повт.`; return w; }
     if (e.main) e.hint = b.hint.replace("+2,5 кг сразу", "+10 lb сразу");
-    if (BAR_MAIN.has(e.id) && w <= kg * 0.98) { e.target.reps = repsPlus(b.reps); e.hint = e.hint + ` Морской зал: вес округлён вниз до ${lb} lb, +1 повтор в каждом подходе.`; }
+    if (BAR_MAIN.has(e.id) && w <= kg * 0.98) { e.target.reps = repsPlus(b.reps); e.hint = e.hint + ` Морской зал: вес округлён до ${lb} lb (легче плана), +1 повтор в каждом подходе.`; }
     else if (e.main) e.hint += ` Морской зал: ${lb} lb.`;
     return w;
   }
