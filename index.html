@@ -52,7 +52,7 @@ p{margin:0}
 .badge{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:6px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
-.weekbar{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
+.weekbar{display:grid;grid-template-columns:repeat(16,1fr);gap:4px}
 .weekbar i{height:10px;border-radius:3px;background:var(--c);opacity:.35}
 .weekbar i.past{opacity:.75}
 .weekbar i.now{opacity:1;outline:2px solid var(--ink);outline-offset:1px}
@@ -136,7 +136,7 @@ textarea{width:100%;padding:10px;min-height:70px}
 .phase .sw{flex:none;width:24px;height:24px;border-radius:50%;background:var(--c);border:1px solid var(--line);margin-top:2px}
 select{padding:10px;font-size:16px}
 .note{font-size:14px;color:var(--muted);line-height:1.45}
-.e1{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:14px}
+.e1{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px 6px;align-items:center;font-size:14px}
 .e1 input{width:100%;min-width:0;padding:8px;font-size:16px;text-align:center}
 .e1 .h{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;text-align:center}
 .wtable{width:100%;border-collapse:collapse;font-size:14px}
@@ -191,8 +191,8 @@ select{padding:10px;font-size:16px}
 <div id="app"></div>
 
 <script>
-/* ===== Программа 4.0: верх / низ, 4 тренировки, 12 недель (из andrey_program_12_weeks.xlsx) ===== */
-const PROGRAM_VERSION = "4.5";
+/* ===== Программа 4.0: верх / низ, 4 тренировки, 16 недель (из andrey_program_12_weeks.xlsx) ===== */
+const PROGRAM_VERSION = "4.6";
 const START_DEFAULT = "2026-10-12";
 const BLOCKS = {
   b1:{name:"Б1 Накопление", color:"green", k:0},
@@ -200,7 +200,9 @@ const BLOCKS = {
   b2:{name:"Б2 Объём", color:"yellow", k:1},
   d2:{name:"Облегчённая", color:"white", k:1, light:true},
   b3:{name:"Б3 Сила", color:"red", k:2},
-  t:{name:"Тест и отдых", color:"blue", k:2, light:true, test:true}
+  t:{name:"Тест и отдых", color:"blue", k:2, light:true, test:true},
+  b4:{name:"Б4 Объём", color:"yellow", k:3},
+  d4:{name:"Облегчённая", color:"white", k:3, light:true}
 };
 const WEEKS = [
   {b:"b1", sets:3, reps:"8", pct:.72, rir:"3", note:"Вводная неделя: запас 3 повтора, чтобы проверить новые веса и упражнения."},
@@ -214,14 +216,18 @@ const WEEKS = [
   {b:"b3", sets:4, reps:"5", pct:.81, rir:"2", note:"Объём как в Б1, вес выше."},
   {b:"b3", sets:4, reps:"4", pct:.84, rir:"1–2", note:"Тяжёлая неделя."},
   {b:"b3", sets:3, reps:"3", pct:.88, rir:"1–2", note:"Пиковая неделя: 3 × 3."},
-  {b:"t",  sets:1, reps:"макс", pct:.85, rir:"0–1", note:"Д1 и Д2: разминка, затем 1 подход на максимум чистых повторов с 85% e1RM. Остальное облегчённо."}
+  {b:"t",  sets:1, reps:"макс", pct:.85, rir:"0–1", note:"Д1 и Д2: разминка, затем 1 подход на максимум чистых повторов с 85% e1RM. Румынскую тягу не тестируем: 2 × 5 легко. Остальное облегчённо."},
+  {b:"b4", sets:4, reps:"8", pct:.74, rir:"2–3", note:"Новый блок после теста: веса от нового e1RM, 4 × 8."},
+  {b:"b4", sets:4, reps:"7", pct:.76, rir:"2", note:"Рабочая неделя: чуть тяжелее, 4 × 7."},
+  {b:"b4", sets:4, reps:"6", pct:.78, rir:"2", note:"Самая тяжёлая неделя блока: 4 × 6."},
+  {b:"d4", sets:2, reps:"6", pct:.68, rir:"4", note:"Половина подходов, вес −10%, запас 4. Это последняя неделя программы: дальше нужен новый план."}
 ];
 /* Базовые: веса по неделям из листа «Основные» */
 const MAIN = {
-  bench:{name:"Жим лёжа", e1rm:96, plan:[70,72.5,75,65,75,77.5,80,70,82.5,85,90,87.5]},
-  squat:{name:"Присед", e1rm:94, plan:[67.5,70,72.5,65,72.5,75,77.5,67.5,80,85,87.5,85]},
-  rdl:{name:"Румынская тяга", e1rm:96, plan:[70,72.5,75,65,75,77.5,80,70,82.5,82.5,82.5,75]},
-  pullup:{name:"Подтягивания", e1rm:104, load:[0,0,0,0,.5,.5,3,0,8,10.5,15.5,13], bw:true}
+  bench:{name:"Жим лёжа", e1rm:96, plan:[70,72.5,75,65,75,77.5,80,70,82.5,85,90,87.5,77.5,80,82.5,70]},
+  squat:{name:"Присед", e1rm:94, plan:[67.5,70,72.5,65,72.5,75,77.5,67.5,80,85,87.5,85,75,77.5,80,70]},
+  rdl:{name:"Румынская тяга", e1rm:96, plan:[70,72.5,75,65,75,77.5,80,70,82.5,82.5,82.5,75,77.5,80,82.5,70]},
+  pullup:{name:"Подтягивания", e1rm:104, load:[0,0,0,0,.5,.5,3,0,8,10.5,15.5,13,1.5,4,6,0], bw:true}
 };
 const DEFAULT_PROGRAM = {
   version: PROGRAM_VERSION,
@@ -229,42 +235,42 @@ const DEFAULT_PROGRAM = {
     {id:"D1", name:"Д1", title:"Верх A: жим лёжа и подтягивания", time:"60–65 мин", ex:[
       {id:"bench", grp:"1", main:true, name:"Жим штанги лёжа", rest:180, inc:2.5, note:"Главное упражнение для цели 100 кг. Лопатки сведены, пауза 0,5 с на груди."},
       {id:"pullup", grp:"2", main:true, name:"Подтягивания с отягощением", rest:150, inc:2.5, note:"Вес = вес тела + груз. Полная амплитуда, без рывка."},
-      {id:"chest-row", grp:"3", name:"Тяга с упором грудью", alt:"Тяга гантели с упором в наклонную скамью", sets:[3,3,3], reps:"8–12", rir:"2", rest:120, inc:2, note:"Толщина спины. Корпус неподвижен."},
-      {id:"incline", grp:"4", name:"Жим гантелей на наклоне 30°", sets:[2,3,2], reps:"8–12", rir:"2", rest:120, inc:2, note:"Старт 20–21 кг."},
-      {id:"lateral", grp:"5a", name:"Махи в стороны в кроссовере", alt:"", sets:[3,3,3], reps:"20–25", rir:"0–1", rest:0, inc:2.5, stack:true, since:"2026-11-25", note:"Нижний блок, одной рукой, рукоять за спиной. 25 во всех подходах: +1 деление и снова с 20."},
-      {id:"oh-ext", grp:"5b", name:"Разгибание рук над головой", alt:"Канат в кроссовере", sets:[3,3,3], reps:"10–15", rir:"1", rest:90, inc:2.5, note:"Локти вверх, глубокое растяжение."},
-      {id:"bb-curl", grp:"6", name:"Сгибание рук со штангой / EZ", alt:"Штанга или канат в кроссовере", sets:[3,3,3], reps:"8–12", rir:"1", rest:75, inc:2.5, note:"Если не успеваете в 65 минут, пропустите."}
+      {id:"chest-row", grp:"3", name:"Тяга с упором грудью", alt:"Тяга гантели с упором в наклонную скамью", sets:[3,3,3,3], reps:"8–12", rir:"2", rest:120, inc:2, note:"Толщина спины. Корпус неподвижен."},
+      {id:"incline", grp:"4", name:"Жим гантелей на наклоне 30°", sets:[2,3,2,3], reps:"8–12", rir:"2", rest:120, inc:2, note:"Старт 20–21 кг."},
+      {id:"lateral", grp:"5a", name:"Махи в стороны в кроссовере", alt:"", sets:[3,3,3,3], reps:"20–25", rir:"0–1", rest:0, inc:2.5, stack:true, since:"2026-11-25", note:"Нижний блок, одной рукой, рукоять за спиной. 25 во всех подходах: +1 деление и снова с 20."},
+      {id:"oh-ext", grp:"5b", name:"Разгибание рук над головой", alt:"Канат в кроссовере", sets:[3,3,3,3], reps:"10–15", rir:"1", rest:90, inc:2.5, note:"Локти вверх, глубокое растяжение."},
+      {id:"bb-curl", grp:"6", name:"Сгибание рук со штангой / EZ", alt:"Штанга или канат в кроссовере", sets:[3,3,3,3], reps:"8–12", rir:"1", rest:75, inc:2.5, note:"Если не успеваете в 65 минут, пропустите."}
     ]},
     {id:"D2", name:"Д2", title:"Низ A: присед и румынская тяга", time:"55–60 мин", ex:[
       {id:"squat", grp:"1", main:true, name:"Присед со штангой", rest:180, inc:2.5, note:"Глубина: бедро ниже параллели."},
       {id:"rdl", grp:"2", main:true, name:"Румынская тяга", rest:150, inc:2.5, note:"Спина нейтральная. Никогда не ближе 2 повторов к отказу."},
-      {id:"bulgarian", grp:"3", name:"Болгарский сплит-присед", sets:[2,3,2], reps:"8–12", rir:"2", rest:90, inc:2, note:"На каждую ногу. Вес одной гантели."},
-      {id:"leg-curl", grp:"4a", name:"Сгибание ног сидя", alt:"Нижний блок стоя (манжета) или с резиной лёжа", sets:[3,3,3], reps:"10–15", rir:"1", rest:0, inc:2.5},
-      {id:"legext", grp:"4b", name:"Разгибание ног", sets:[3,3,3], reps:"10–15", rir:"1", rest:75, inc:2.5, note:"Пауза 1 с наверху."},
-      {id:"calf", grp:"5a", name:"Подъём на носки стоя", alt:"Смит или штанга, носки на блине", sets:[3,3,3], reps:"10–15", rir:"1", rest:0, inc:5, note:"Пауза 2 с внизу."},
-      {id:"hang-raise", grp:"5b", name:"Подъём ног в висе", sets:[3,3,3], reps:"10–15", rir:"2", rest:60, inc:0, note:"Без раскачки. Вес можно не вписывать."}
+      {id:"bulgarian", grp:"3", name:"Болгарский сплит-присед", sets:[2,3,2,3], reps:"8–12", rir:"2", rest:90, inc:2, note:"На каждую ногу. Вес одной гантели."},
+      {id:"leg-curl", grp:"4a", name:"Сгибание ног сидя", alt:"Нижний блок стоя (манжета) или с резиной лёжа", sets:[3,3,3,3], reps:"10–15", rir:"1", rest:0, inc:2.5},
+      {id:"legext", grp:"4b", name:"Разгибание ног", sets:[3,3,3,3], reps:"10–15", rir:"1", rest:75, inc:2.5, note:"Пауза 1 с наверху."},
+      {id:"calf", grp:"5a", name:"Подъём на носки стоя", alt:"Смит или штанга, носки на блине", sets:[3,3,3,3], reps:"10–15", rir:"1", rest:0, inc:5, note:"Пауза 2 с внизу."},
+      {id:"hang-raise", grp:"5b", name:"Подъём ног в висе", sets:[3,3,3,3], reps:"10–15", rir:"2", rest:60, inc:0, note:"Без раскачки. Вес можно не вписывать."}
     ]},
     {id:"D3", name:"Д3", title:"Верх B: спина, плечи, руки", time:"65–70 мин", ex:[
-      {id:"db-press", grp:"1", name:"Жим гантелей сидя", alt:"Гантели или жим в Смите сидя", sets:[3,3,3], reps:"6–10", rir:"2", rest:120, inc:2, note:"Старт 25 кг (25 × 6)."},
-      {id:"lat-pull", grp:"2", name:"Тяга верхнего блока нейтральным хватом", sets:[3,4,3], reps:"8–12", rir:"1–2", rest:90, inc:2.5, note:"Полное растяжение наверху."},
-      {id:"cg-bench", grp:"3", name:"Жим штанги лёжа узким хватом", sets:[3,3,3], reps:"6–10", rir:"2", rest:120, inc:2.5, note:"Хват на ширине плеч. Техника для 100 кг и трицепс."},
-      {id:"cable-row", grp:"4", name:"Горизонтальная тяга", alt:"Нижний блок кроссовера или тяга штанги в наклоне", sets:[3,4,3], reps:"8–12", rir:"2", rest:120, inc:2.5, note:"Локоть к бедру, пауза 1 с."},
-      {id:"incline-curl", grp:"5a", name:"Сгибание рук на наклонной скамье", sets:[3,4,3], reps:"8–12", rir:"1", rest:0, inc:1},
-      {id:"pushdown", grp:"5b", name:"Разгибание рук на блоке", alt:"Кроссовер", sets:[3,4,3], reps:"10–15", rir:"1", rest:90, inc:2.5},
-      {id:"lateral", grp:"6a", name:"Махи в стороны в кроссовере", alt:"", sets:[3,3,3], reps:"20–25", rir:"0–1", rest:0, inc:2.5, stack:true, since:"2026-11-25", note:"Нижний блок, одной рукой, рукоять за спиной. 25 во всех подходах: +1 деление и снова с 20."},
-      {id:"reardelt", grp:"6b", name:"Обратная разводка / face pull", alt:"Face pull с канатом в кроссовере", sets:[3,3,3], reps:"15–20", rir:"1", rest:60, inc:2.5}
+      {id:"db-press", grp:"1", name:"Жим гантелей сидя", alt:"Гантели или жим в Смите сидя", sets:[3,3,3,3], reps:"6–10", rir:"2", rest:120, inc:2, note:"Старт 25 кг (25 × 6)."},
+      {id:"lat-pull", grp:"2", name:"Тяга верхнего блока нейтральным хватом", sets:[3,4,3,3], reps:"8–12", rir:"1–2", rest:90, inc:2.5, note:"Полное растяжение наверху."},
+      {id:"cg-bench", grp:"3", name:"Жим штанги лёжа узким хватом", sets:[3,3,3,3], reps:"6–10", rir:"2", rest:120, inc:2.5, note:"Хват на ширине плеч. Техника для 100 кг и трицепс."},
+      {id:"cable-row", grp:"4", name:"Горизонтальная тяга", alt:"Нижний блок кроссовера или тяга штанги в наклоне", sets:[3,4,3,3], reps:"8–12", rir:"2", rest:120, inc:2.5, note:"Локоть к бедру, пауза 1 с."},
+      {id:"incline-curl", grp:"5a", name:"Сгибание рук на наклонной скамье", sets:[3,4,3,4], reps:"8–12", rir:"1", rest:0, inc:1},
+      {id:"pushdown", grp:"5b", name:"Разгибание рук на блоке", alt:"Кроссовер", sets:[3,4,3,4], reps:"10–15", rir:"1", rest:90, inc:2.5},
+      {id:"lateral", grp:"6a", name:"Махи в стороны в кроссовере", alt:"", sets:[3,3,3,3], reps:"20–25", rir:"0–1", rest:0, inc:2.5, stack:true, since:"2026-11-25", note:"Нижний блок, одной рукой, рукоять за спиной. 25 во всех подходах: +1 деление и снова с 20."},
+      {id:"reardelt", grp:"6b", name:"Обратная разводка / face pull", alt:"Face pull с канатом в кроссовере", sets:[3,3,3,3], reps:"15–20", rir:"1", rest:60, inc:2.5}
     ]},
     {id:"D4", name:"Д4", title:"Пресс и бока + ноги", time:"~45 мин", ex:[
-      {id:"hip-thrust", grp:"1a", name:"Ягодичный мост со штангой", alt:"Штанга, спина на скамье", sets:[3,3,3], reps:"8–12", rir:"1–2", rest:0, inc:2.5, note:"Пауза 1 с наверху. В каждой паре сначала ноги, в отдыхе пресс. Мало времени (25 мин): пары 1, 3 и вакуум."},
-      {id:"hang-raise", grp:"1b", name:"Подъём ног в висе с подкручиванием таза", sets:[3,3,3], reps:"8–12", rir:"1–2", rest:90, inc:0, note:"Таз к груди, без раскачки. Нед. 7–8: до перекладины. Вес можно не вписывать."},
-      {id:"leg-curl-2", grp:"2a", name:"Сгибание ног в тренажёре", sets:[3,3,3], reps:"10–15", rir:"1", rest:0, inc:2.5, note:"Лёжа или сидя. Негатив 3 с.",
-        sea:{id:"nordic", name:"Нордические сгибания (негатив)", reps:"4–8", rir:"1–2", inc:0, note:"Морской зал вместо сгибания в тренажёре. Свой вес, вес не вписывайте. Тяжело: резина от стойки под грудью. Нед. 7–8: негатив дольше."}},
-      {id:"woodchop", grp:"2b", name:"Вудчоп в кроссовере сверху вниз", alt:"Кроссовер или резина", sets:[3,3,3], reps:"10–12 на сторону", rir:"1–2", rest:60, inc:2.5, note:"Поворот от корпуса, руки прямые."},
-      {id:"cable-crunch", grp:"3a", name:"Скручивания на блоке на коленях", alt:"Кроссовер, канат", sets:[4,4,4], reps:"8–12", rir:"1", rest:0, inc:2.5, note:"Тяжело. Сворачивать позвоночник, 2 с сжатия."},
-      {id:"pallof", grp:"3b", name:"Паллоф-пресс", alt:"Кроссовер или резина", sets:[4,4,4], reps:"10 на сторону", rir:"2", rest:60, inc:2.5, note:"Пауза 2 с, корпус не поворачивается."},
-      {id:"rollout", grp:"4a", name:"Раскатка со штангой с колен", alt:"Штанга с блинами 10–15 кг или ролик", sets:[3,3,3], reps:"6–10", rir:"1–2", rest:0, inc:0, note:"Таз подкручен, поясница не провисает. Нед. 7–8: пауза 2 с. Вес можно не вписывать."},
-      {id:"side-plank", grp:"4b", name:"Боковая планка", sets:[3,3,3], reps:"30–45 с на сторону", rir:"–", rest:60, inc:0, note:"Тело в линию. В «повт» впишите секунды. Нед. 7–8: с подъёмами таза."},
-      {id:"vacuum", grp:"5", name:"Вакуум живота", sets:[3,3,3], reps:"20 с", rir:"–", rest:30, inc:0, note:"Пупок к позвоночнику на выдохе. В «повт» впишите секунды. Нед. 7–8: 30 с."}
+      {id:"hip-thrust", grp:"1a", name:"Ягодичный мост со штангой", alt:"Штанга, спина на скамье", sets:[3,3,3,3], reps:"8–12", rir:"1–2", rest:0, inc:2.5, note:"Пауза 1 с наверху. В каждой паре сначала ноги, в отдыхе пресс. Мало времени (25 мин): пары 1, 3 и вакуум."},
+      {id:"hang-raise", grp:"1b", name:"Подъём ног в висе с подкручиванием таза", sets:[3,3,3,3], reps:"8–12", rir:"1–2", rest:90, inc:0, note:"Таз к груди, без раскачки. Нед. 7–8 и 14–15: до перекладины. Вес можно не вписывать."},
+      {id:"leg-curl-2", grp:"2a", name:"Сгибание ног в тренажёре", sets:[3,3,3,3], reps:"10–15", rir:"1", rest:0, inc:2.5, note:"Лёжа или сидя. Негатив 3 с.",
+        sea:{id:"nordic", name:"Нордические сгибания (негатив)", reps:"4–8", rir:"1–2", inc:0, note:"Морской зал вместо сгибания в тренажёре. Свой вес, вес не вписывайте. Тяжело: резина от стойки под грудью. Нед. 7–8 и 14–15: негатив дольше."}},
+      {id:"woodchop", grp:"2b", name:"Вудчоп в кроссовере сверху вниз", alt:"Кроссовер или резина", sets:[3,3,3,3], reps:"10–12 на сторону", rir:"1–2", rest:60, inc:2.5, note:"Поворот от корпуса, руки прямые."},
+      {id:"cable-crunch", grp:"3a", name:"Скручивания на блоке на коленях", alt:"Кроссовер, канат", sets:[4,4,4,4], reps:"8–12", rir:"1", rest:0, inc:2.5, note:"Тяжело. Сворачивать позвоночник, 2 с сжатия."},
+      {id:"pallof", grp:"3b", name:"Паллоф-пресс", alt:"Кроссовер или резина", sets:[4,4,4,4], reps:"10 на сторону", rir:"2", rest:60, inc:2.5, note:"Пауза 2 с, корпус не поворачивается."},
+      {id:"rollout", grp:"4a", name:"Раскатка со штангой с колен", alt:"Штанга с блинами 10–15 кг или ролик", sets:[3,3,3,3], reps:"6–10", rir:"1–2", rest:0, inc:0, note:"Таз подкручен, поясница не провисает. Нед. 7–8 и 14–15: пауза 2 с. Вес можно не вписывать."},
+      {id:"side-plank", grp:"4b", name:"Боковая планка", sets:[3,3,3,3], reps:"30–45 с на сторону", rir:"–", rest:60, inc:0, note:"Тело в линию. В «повт» впишите секунды. Нед. 7–8 и 14–15: с подъёмами таза."},
+      {id:"vacuum", grp:"5", name:"Вакуум живота", sets:[3,3,3,3], reps:"20 с", rir:"–", rest:30, inc:0, note:"Пупок к позвоночнику на выдохе. В «повт» впишите секунды. Нед. 7–8 и 14–15: 30 с."}
     ]}
   ]
 };
@@ -658,7 +664,7 @@ function dayTotals(iso){
   t.k = 4*t.p + 4*t.c + 9*t.f;
   return t;
 }
-function targets(){ return {p: S.settings.proteinTarget || 150, k: S.settings.kcalTarget || 3000}; }
+function targets(){ return {p: S.settings.proteinTarget || (S.adjust && num(S.adjust.protein)) || 150, k: S.settings.kcalTarget || 3000}; }
 function addFood(items, plateName){
   const iso = FS.day || todayISO(), t = Date.now();
   food[iso] = food[iso] || [];
@@ -674,6 +680,13 @@ function weeklyWeights(){
 }
 function weightAdvice(ws){
   if (ws.length < 2) return "Взвешивайтесь утром натощак 3–7 раз в неделю. Выводы — по среднему за неделю.";
+  const band = S.adjust && Array.isArray(S.adjust.weight_band) ? S.adjust.weight_band : null;
+  if (band) {
+    const a = ws[ws.length-1].avg, r = `${fmtW(band[0])}–${fmtW(band[1])} кг`;
+    if (a > band[1]) return `Выше коридора ${r}: уберите кулак гарнира в ужин.`;
+    if (a < band[0]) return `Ниже коридора ${r}: добавьте кулак гарнира в ужин.`;
+    return `В коридоре ${r}: ничего не меняйте.`;
+  }
   const last = ws[ws.length-1], prev = ws[ws.length-2], d = last.avg - prev.avg;
   const prev2 = ws.length >= 3 ? ws[ws.length-3] : null;
   if (prev2 && last.avg - prev.avg <= 0.05 && prev.avg - prev2.avg <= 0.05) return "Вес не растёт 2 недели подряд. Добавьте одну порцию в день: 0,5 л молока и горсть орехов, или кулак гарнира в обед и ужин.";
@@ -725,7 +738,7 @@ function viewFood(){
   h += `<section class="card"><b>Цели</b>
     <div class="row"><label class="lbl2" for="tp" style="flex:1">Белок, г/день<input id="tp" data-f="ptarget" inputmode="numeric" value="${G.p}"></label>
     <label class="lbl2" for="tk" style="flex:1">Калории, ориентир<input id="tk" data-f="ktarget" inputmode="numeric" value="${G.k}"></label></div>
-    <p class="note">Белок 1,8 г на кг веса. Калории — оценка (поддержка ≈ 2750 + 250 на набор), точнее покажет недельный вес. Порции рукой дают точность около ±20%.</p></section>`;
+    <p class="note">Калории — оценка, точнее покажет средний вес за неделю. Порции рукой дают точность около ±20%.</p></section>`;
   return h;
 }
 function tile(x){ return `<button class="ftile" data-act="add-food" data-id="${x.id}"><b>${FS.half ? "+½ " : "+ "}${esc(x.short)}</b><span>${esc(x.hint)}</span><span class="num">${fmtG(x.p*(FS.half ? .5 : 1))} г белка</span></button>`; }
@@ -751,7 +764,7 @@ function nutritionCsv(){
 
 /* ===== program logic ===== */
 function daysSinceStart(){ return Math.floor((Date.parse(todayISO()) - Date.parse(S.settings.startDate)) / 864e5); }
-function curWeek(){ return Math.min(Math.max(Math.floor(daysSinceStart() / 7) + 1, 1), 12); }
+function curWeek(){ return Math.min(Math.max(Math.floor(daysSinceStart() / 7) + 1, 1), WEEKS.length); }
 const blockOf = w => BLOCKS[WEEKS[w-1].b];
 function e1For(id, k){
   const o = (S.settings.e1rm[id] || [])[k];
@@ -765,7 +778,7 @@ function mainTarget(ex, w){
     reps = W.b === "b3" ? "5–6" : B.test ? "5" : W.reps;
     rir = B.light ? "4" : "2";
   }
-  const ov = e1For(ex.id, B.k);
+  const ov = e1For(ex.id, B.k) ?? (B.k === 3 ? e1For(ex.id, 2) : null);
   let weight;
   if (m.bw) {
     const load = ov ? Math.max(0, Math.round((ov * W.pct - S.settings.bw) * 2) / 2) : m.load[w-1];
@@ -783,22 +796,28 @@ function mainTarget(ex, w){
 function target(ex, w){
   if (ex.main) return mainTarget(ex, w);
   const B = blockOf(w);
-  let sets = ex.sets[B.k], rir = ex.rir;
+  let sets = ex.sets[B.k] ?? ex.sets[1], rir = ex.rir;
   if (B.light) { sets = Math.max(1, Math.ceil(sets / 2)); rir = B.test ? "3" : "4"; }
   return {sets, reps: ex.reps, rir, rest: ex.rest, light: !!B.light};
 }
 function sortedSessions(){ return [...S.sessions].sort((a,b) => (b.date + String(b.startedAt||0).padStart(15,"0")) > (a.date + String(a.startedAt||0).padStart(15,"0")) ? 1 : -1); }
-function lastFor(exId, since){
+const isLight = s => { const b = BLOCKS[s.block] || (s.week >= 1 && WEEKS[s.week-1] ? blockOf(s.week) : null); return !!(b && b.light); };
+/* Отсчёт веса ведём от последней рабочей тренировки: облегчённые недели (−10%) не сбрасывают прогресс */
+function lastFor(exId, since){ return findLast(exId, since, true) || findLast(exId, since, false); }
+function findLast(exId, since, work){
   for (const s of sortedSessions()) {
     if (since && s.date < since) break;
+    if (work && isLight(s)) continue;
     const e = (s.ex || []).find(x => x.id === exId);
-    if (e) { const done = e.sets.filter(x => x.done && (num(x.w) != null || x.r)); if (done.length) return {date:s.date, week:s.week, unit:s.unit || "kg", sets:done}; }
+    if (e) { const done = e.sets.filter(x => x.done && (num(x.w) != null || x.r)); if (done.length) return {date:s.date, week:s.week, unit:s.unit || "kg", at:s.startedAt || 0, planned:e.target ? e.target.sets : done.length, sets:done}; }
   }
   return null;
 }
 function suggest(ex, t, w, last){
   const base = suggestPlan(ex, t, w, last), a = S.adjust && S.adjust.ex && S.adjust.ex[ex.id];
-  if (!a || w < (S.adjust.from_week || 1)) return base;
+  if (!a || w < (S.adjust.from_week || 1) || t.light) return base;
+  /* Вес из разбора действует до первой тренировки после него, дальше снова обычная прогрессия */
+  if (last && (S.adjust.updated_at ? last.at > Date.parse(S.adjust.updated_at) : last.date > (S.adjust.updated || ""))) return base;
   const note = a.note ? "Разбор: " + a.note : "";
   if (num(a.w) != null) return {w: num(a.w), up: false, hint: note || `Разбор: рабочий вес ${fmtW(num(a.w))} кг.`, coach: true};
   return {...base, hint: [base.hint, note].filter(Boolean).join(" "), coach: !!note};
@@ -807,7 +826,7 @@ function suggestPlan(ex, t, w, last){
   const W = WEEKS[w-1];
   if (t.main) {
     if (ex.id === "pullup") return {w: t.w, up:false, hint: t.load ? `План: свой вес ${fmtW(S.settings.bw)} + груз ${fmtW(t.load)} кг.` : `План: свой вес, без груза. Когда легко, добавляйте 2,5 кг.`};
-    const rule = blockOf(w).test ? "Один подход на максимум чистых повторов, остановитесь с запасом 0–1." : "Первый подход легче цели на 2+ повтора: +2,5 кг сразу. Не добираете повторы: −5%.";
+    const rule = blockOf(w).test && ex.id === "rdl" ? "Без теста: легко, запас 4, бережём поясницу." : blockOf(w).light && !blockOf(w).test ? "Облегчённая неделя: вес не прибавляйте." : blockOf(w).test ? "Один подход на максимум чистых повторов, остановитесь с запасом 0–1." : "Первый подход легче цели на 2+ повтора: +2,5 кг сразу. Не добираете повторы: −5%.";
     return {w: t.w, up:false, hint: `План недели: ${fmtW(t.w)} кг. ${rule}`};
   }
   if (!last) return {w:"", up:false, hint: ex.inc ? `Первая запись: подберите вес на ${t.reps} с запасом ${t.rir}.` : ""};
@@ -815,9 +834,18 @@ function suggestPlan(ex, t, w, last){
   if (!ws.length) return {w:"", up:false, hint:""};
   const top = Math.max(...ws);
   if (t.light) return {w: round(top * .9, ex.inc || 1), up:false, hint: `Облегчённая неделя: вес −10%, запас ${t.rir}.`};
-  const [, hi] = range(t.reps);
+  const [lo, hi] = range(t.reps);
   const topSets = last.sets.filter(s => num(s.w) === top);
-  const allHit = topSets.length >= t.sets && topSets.every(s => (num(s.r) || 0) >= hi);
+  const repsHit = topSets.length >= Math.min(t.sets, last.planned || t.sets) && topSets.every(s => (num(s.r) || 0) >= hi);
+  /* целевой запас: в последнем подходе допускается на 1 меньше; незаписанный запас не мешает */
+  const need = /\d/.test(t.rir) ? range(t.rir)[0] : 0;
+  const rirOk = topSets.every((s, i) => num(s.q) == null || num(s.q) >= need - (i === topSets.length - 1 ? 1 : 0));
+  const allHit = repsHit && rirOk;
+  if (repsHit && !rirOk && ex.inc) return {w: top, up:false, hint: `Тот же вес: ${hi} повт. есть, но запас был меньше ${need}. Прибавим, когда станет легче.`};
+  if (ex.inc && topSets.filter(s => (num(s.r) || 0) < lo).length >= 2) {
+    const w2 = ex.stack ? top - ex.inc : Math.min(top - ex.inc, round(top * .95, ex.inc));
+    if (w2 > 0) return {w: w2, up:false, hint: `Легче на шаг: в прошлый раз меньше ${lo} повт. в двух подходах.`};
+  }
   if (allHit && ex.inc && ex.stack) return {w: top + ex.inc, up:true, hint: `+1 деление стека: в прошлый раз ${hi} повт. во всех подходах. Начните снова с ${range(t.reps)[0]}.`};
   if (allHit && ex.inc) return {w: top + ex.inc, up:true, hint: `+${fmtW(ex.inc)} кг: в прошлый раз ${hi} повт. во всех подходах.`};
   return {w: top, up:false, hint: `Тот же вес: доведите до ${hi} повт. во всех подходах.`};
@@ -871,8 +899,8 @@ function header(title){
   return `<div class="top"><h1>${title}</h1><div class="badge"><span class="dot"></span><span>Работает без интернета</span></div></div>`;
 }
 function weekBar(w){
-  let h = `<div class="weekbar" aria-label="Неделя ${w} из 12">`;
-  for (let i = 1; i <= 12; i++) h += `<i class="${i < w ? "past" : i === w ? "now" : ""}" style="--c:${PLATE[blockOf(i).color]}"></i>`;
+  let h = `<div class="weekbar" aria-label="Неделя ${w} из ${WEEKS.length}">`;
+  for (let i = 1; i <= WEEKS.length; i++) h += `<i class="${i < w ? "past" : i === w ? "now" : ""}" style="--c:${PLATE[blockOf(i).color]}"></i>`;
   return h + `</div>`;
 }
 function exLine(ex, w){
@@ -885,7 +913,7 @@ function viewHome(){
   const pre = daysSinceStart() < 0, w = curWeek(), W = WEEKS[w-1], B = blockOf(w), nid = nextDayId();
   let h = header("Гриф");
   h += `<section class="card">
-    <div class="row" style="justify-content:space-between"><span class="chip" style="--c:${PLATE[B.color]}">${esc(B.name)}</span><span class="num muted">${pre ? "Старт " + fmtDate(S.settings.startDate) : `Неделя ${w} из 12`}</span></div>
+    <div class="row" style="justify-content:space-between"><span class="chip" style="--c:${PLATE[B.color]}">${esc(B.name)}</span><span class="num muted">${pre ? "Старт " + fmtDate(S.settings.startDate) : `Неделя ${w} из ${WEEKS.length}`}</span></div>
     ${weekBar(pre ? 0 : w)}
     <p class="note">${pre ? `Программа начинается в понедельник ${new Date(S.settings.startDate + "T12:00:00").toLocaleDateString("ru-RU", {day:"numeric", month:"long"})}. До старта можно тренироваться по неделе 1.` : esc(W.note)}</p>
   </section>`;
@@ -1026,26 +1054,27 @@ function viewTech(){
 function viewProgram(){
   const w = curWeek(), B = blockOf(w);
   let h = header("Программа");
-  h += `<section class="card"><b>Программа 4.0 · верх / низ · 12 недель</b>${weekBar(w)}
-    ${[["b1","нед. 1–3"],["d1","нед. 4 и 8"],["b2","нед. 5–7"],["b3","нед. 9–11"],["t","нед. 12"]].map(([k, wk]) => `<div class="phase"><span class="sw" style="--c:${PLATE[BLOCKS[k].color]}"></span><div><b>${esc(BLOCKS[k].name)}</b> <span class="muted num">${wk}</span></div></div>`).join("")}
+  h += `<section class="card"><b>Программа 4.0 · верх / низ · 16 недель</b>${weekBar(w)}
+    ${[["b1","нед. 1–3"],["d1","нед. 4 и 8"],["b2","нед. 5–7"],["b3","нед. 9–11"],["t","нед. 12"],["b4","нед. 13–15"],["d4","нед. 16"]].map(([k, wk]) => `<div class="phase"><span class="sw" style="--c:${PLATE[BLOCKS[k].color]}"></span><div><b>${esc(BLOCKS[k].name)}</b> <span class="muted num">${wk}</span></div></div>`).join("")}
     <p class="small muted">Цвета блоков как у дисков: 10, 15, 25 и 20 кг; белый 5 кг для облегчённых недель.</p>
     <label class="lbl2" for="start">Дата начала (понедельник)<input type="date" id="start" data-f="start" value="${esc(S.settings.startDate)}"></label>
     <label class="lbl2" for="bw">Вес тела, кг (для подтягиваний)<input id="bw" data-f="bw" inputmode="decimal" value="${fmtW(S.settings.bw)}"></label>
   </section>`;
   // main lifts table
   h += `<h2>Базовые: веса по неделям</h2><section class="card"><div class="scroll"><table class="wtable num"><tr><th>Нед.</th><th>Подх.</th><th>Жим</th><th>Присед</th><th>Рум.</th><th>Подт. +</th></tr>`;
-  for (let i = 1; i <= 12; i++) {
+  for (let i = 1; i <= WEEKS.length; i++) {
     const W = WEEKS[i-1], mt = id => mainTarget({id, rest:0}, i);
     h += `<tr class="${i === w ? "now" : ""}"><td>${i}</td><td>${W.sets}×${W.reps}</td><td>${fmtW(mt("bench").w)}</td><td>${fmtW(mt("squat").w)}</td><td>${fmtW(mt("rdl").w)}</td><td>${fmtW(mt("pullup").load)}</td></tr>`;
   }
   h += `</table></div>
-    <p class="note">После недель 4 и 8 впишите новый e1RM, и веса следующего блока пересчитаются. Пустая клетка оставляет вес из таблицы. Подсказка справа от поля: лучший e1RM из ваших записей за прошлый блок.</p>
-    <div class="e1"><span></span><span class="h">e1RM Б2</span><span class="h">e1RM Б3</span>`;
+    <p class="note">После недель 4, 8 и 12 впишите новый e1RM, и веса следующего блока пересчитаются. Пустая клетка оставляет вес из таблицы. Подсказка справа от поля: лучший e1RM из ваших записей за прошлый блок.</p>
+    <div class="e1"><span></span><span class="h">e1RM Б2</span><span class="h">e1RM Б3</span><span class="h">e1RM Б4</span>`;
   for (const id of ["bench","squat","rdl","pullup"]) {
-    const s2 = bestE1(id, 1, 4), s3 = bestE1(id, 5, 8);
+    const s2 = bestE1(id, 1, 4), s3 = bestE1(id, 5, 8), s4 = bestE1(id, 9, 12);
     h += `<span>${esc(MAIN[id].name)}<br><span class="muted small">старт ${MAIN[id].e1rm}</span></span>
       <input id="e1-${id}-1" data-f="e1" data-id="${id}" data-k="1" inputmode="decimal" placeholder="${s2 ? Math.round(s2) : "—"}" value="${fmtW(e1For(id,1))}" aria-label="${esc(MAIN[id].name)}, e1RM блока Б2">
-      <input id="e1-${id}-2" data-f="e1" data-id="${id}" data-k="2" inputmode="decimal" placeholder="${s3 ? Math.round(s3) : "—"}" value="${fmtW(e1For(id,2))}" aria-label="${esc(MAIN[id].name)}, e1RM блока Б3">`;
+      <input id="e1-${id}-2" data-f="e1" data-id="${id}" data-k="2" inputmode="decimal" placeholder="${s3 ? Math.round(s3) : "—"}" value="${fmtW(e1For(id,2))}" aria-label="${esc(MAIN[id].name)}, e1RM блока Б3">
+      <input id="e1-${id}-3" data-f="e1" data-id="${id}" data-k="3" inputmode="decimal" placeholder="${s4 ? Math.round(s4) : "—"}" value="${fmtW(e1For(id,3))}" aria-label="${esc(MAIN[id].name)}, e1RM блока Б4">`;
   }
   h += `</div></section>`;
   for (const d of program.days) {
@@ -1056,7 +1085,7 @@ function viewProgram(){
         h += `<form class="edit" data-form="${esc(key)}">
           <label class="w">Упражнение<input id="ed-name" name="name" value="${esc(e.name)}" required></label>
           <label class="w">В морском зале<input id="ed-alt" name="alt" value="${esc(e.alt || "")}"></label>
-          <label>Подходы Б1 / Б2 / Б3<input id="ed-sets" name="sets" value="${e.sets.join(" / ")}"></label>
+          <label>Подходы Б1 / Б2 / Б3 / Б4<input id="ed-sets" name="sets" value="${e.sets.join(" / ")}"></label>
           <label>Повторы<input id="ed-reps" name="reps" value="${esc(e.reps)}"></label>
           <label>Запас (RIR)<input id="ed-rir" name="rir" value="${esc(e.rir)}"></label>
           <label>Отдых, сек (0 = суперсет)<input id="ed-rest" name="rest" inputmode="numeric" value="${e.rest}"></label>
@@ -1213,7 +1242,7 @@ function applyAdjust(a){
   if (a.e1rm && typeof a.e1rm === "object") for (const id of Object.keys(MAIN)) {
     const arr = a.e1rm[id]; if (!Array.isArray(arr)) continue;
     S.settings.e1rm[id] = S.settings.e1rm[id] || [null, null, null];
-    arr.forEach((v, k) => { if (num(v) != null && k < 3) S.settings.e1rm[id][k] = num(v); });
+    arr.forEach((v, k) => { if (num(v) != null && k < 4) S.settings.e1rm[id][k] = num(v); });
   }
   return prev !== JSON.stringify(a);
 }
@@ -1447,7 +1476,7 @@ document.addEventListener("submit", ev => {
   ex.name = String(fd.get("name") || ex.name).trim();
   ex.alt = String(fd.get("alt") || "").trim();
   const sets = String(fd.get("sets")).split(/[^\d]+/).filter(Boolean).map(Number);
-  if (sets.length) ex.sets = [sets[0], sets[1] ?? sets[0], sets[2] ?? sets[1] ?? sets[0]];
+  if (sets.length) ex.sets = [sets[0], sets[1] ?? sets[0], sets[2] ?? sets[1] ?? sets[0], sets[3] ?? sets[1] ?? sets[0]];
   ex.reps = String(fd.get("reps") || ex.reps).replace("-", "–");
   ex.rir = String(fd.get("rir") || ex.rir).replace("-", "–");
   ex.rest = Math.max(0, parseInt(fd.get("rest")) || 0);
@@ -1474,6 +1503,12 @@ document.getElementById("timer").addEventListener("click", ev => {
   if (a === "stop" || S.timer.superset) S.timer = null; else { S.timer.end += (a === "+15" ? 15 : -15) * 1000; S.timer.beeped = false; }
   tick();
 });
+/* Недели считаются с понедельника: сдвигаем старт на ближайший понедельник, когда номер недели от этого не падает раньше времени */
+(function alignStart(){
+  const cur = S.settings.startDate, wd = (new Date(cur + "T12:00:00").getDay() + 6) % 7; if (!wd) return;
+  const mon = addDays(cur, wd >= 4 ? 7 - wd : -wd), wk = iso => Math.floor((Date.parse(todayISO()) - Date.parse(iso)) / 6048e5) + 1;
+  if (wk(mon) === wk(cur) || wk(cur) >= 13) { S.settings.startDate = mon; saveAll(); }
+})();
 if (S.draft) S.view = "workout";
 render();
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
