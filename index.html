@@ -161,7 +161,7 @@ select{padding:10px;font-size:16px}
 .ftile:active{background:var(--ok-bg)}
 .ftile.plate{border-color:var(--accent)}
 .ftile.editing{border-style:dashed}
-.seg.mini{padding:2px;gap:2px}.seg.mini button{padding:6px 12px}
+.seg.mini{padding:2px;gap:2px}.seg.mini button{padding:6px 12px}.seg.eq{align-self:flex-start;margin:4px 0}.seg.eq button{min-height:40px;white-space:nowrap}
 .frow{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
 .frow:first-child{border-top:0}
 .frow .nm{min-width:0;font-size:15px}
@@ -192,7 +192,7 @@ select{padding:10px;font-size:16px}
 
 <script>
 /* ===== Программа 4.0: верх / низ, 4 тренировки, 16 недель (из andrey_program_12_weeks.xlsx) ===== */
-const PROGRAM_VERSION = "4.6";
+const PROGRAM_VERSION = "4.7";
 const START_DEFAULT = "2026-10-12";
 const BLOCKS = {
   b1:{name:"Б1 Накопление", color:"green", k:0},
@@ -652,11 +652,12 @@ const DEFAULT_PLATES = [
 ];
 let food = LS.get("food", {});        // {"YYYY-MM-DD": [{i, q, t, p?}]}
 let weights = LS.get("weights", {});  // {"YYYY-MM-DD": kg}
+let body = LS.get("body", {});        // {"YYYY-MM-DD": {arm, waist}} см
 let plates = LS.get("plates", null) || clone(DEFAULT_PLATES);
 const FS = {day: null, half: false, builder: null, editPlates: false};
 const fmtG = v => String(Math.round(v)).replace(".", ",");
 const fmtQ = q => q === 0.5 ? "½" : String(q).replace(".5", "½").replace(/^0½$/, "½");
-function saveFood(){ LS.set("food", food); LS.set("weights", weights); LS.set("plates", plates); }
+function saveFood(){ LS.set("food", food); LS.set("weights", weights); LS.set("plates", plates); LS.set("body", body); }
 function addDays(iso, n){ const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0,10); }
 function dayTotals(iso){
   const t = {p:0, c:0, f:0, k:0};
@@ -735,6 +736,7 @@ function viewFood(){
     ${last2.length ? `<div class="wweeks num">${last2.map((x, k) => { const d = k ? x.avg - last2[k-1].avg : null; return `<span><small>нед. ${x.w}</small><b>${fmtW(Math.round(x.avg*10)/10)}</b><small>${d == null ? "&nbsp;" : (d >= 0 ? "+" : "") + fmtW(Math.round(d*10)/10)}</small></span>`; }).join("")}</div>` : ""}
     <p class="note">${esc(weightAdvice(ws))}</p>
   </section>`;
+  h += bodyCard(iso);
   h += `<section class="card"><b>Цели</b>
     <div class="row"><label class="lbl2" for="tp" style="flex:1">Белок, г/день<input id="tp" data-f="ptarget" inputmode="numeric" value="${G.p}"></label>
     <label class="lbl2" for="tk" style="flex:1">Калории, ориентир<input id="tk" data-f="ktarget" inputmode="numeric" value="${G.k}"></label></div>
@@ -753,6 +755,22 @@ function plateBuilder(){
     <div class="row"><button class="btn primary" data-act="pl-save">Сохранить</button><button class="btn" data-act="pl-cancel">Отмена</button>${B.edit ? `<button class="btn ghost danger" data-act="pl-del">${S.confirm === "pl-del" ? "Точно удалить?" : "Удалить"}</button>` : ""}</div>
   </section>`;
 }
+/* Замеры раз в 4 недели: рука и талия */
+const BODY = [["arm","Рука"],["waist","Талия"]];
+function bodyDue(){ const ds = Object.keys(body).filter(d => body[d].arm && body[d].waist).sort(); return !ds.length || (Date.parse(todayISO()) - Date.parse(ds[ds.length-1])) / 864e5 >= 28; }
+function bodyCard(iso){
+  const cur = body[iso] || {}, ds = Object.keys(body).sort();
+  const rows = ds.slice(-6).map((d, k, a) => { const all = ds.length - a.length + k, dl = key => { const pv = ds.slice(0, all).reverse().find(x => body[x][key]); if (!body[d][key]) return "—"; const v = fmtW(body[d][key]); if (!pv) return v; const x = Math.round((body[d][key] - body[pv][key]) * 10) / 10; return `${v} <small class="muted">${x >= 0 ? "+" : ""}${fmtW(x)}</small>`; };
+    return `<tr><td>${fmtDate(d)}</td>${BODY.map(([key]) => `<td>${dl(key)}</td>`).join("")}</tr>`; }).join("");
+  return `<h2 id="body-card">Замеры</h2><section class="card">
+    <div class="row">${BODY.map(([key, nm]) => `<label class="lbl2" for="b-${key}" style="flex:1">${nm}, см<input id="b-${key}" data-f="body" data-k="${key}" inputmode="decimal" placeholder="—" value="${cur[key] ? fmtW(cur[key]) : ""}"></label>`).join("")}</div>
+    ${rows ? `<table class="wtable num"><tr><th>Дата</th>${BODY.map(x => `<th>${x[1]}</th>`).join("")}</tr>${rows}</table>` : ""}
+    <p class="note">Раз в 4 недели, утром до еды и до тренировки. Рука: правая, согнута и напряжена, лента по самому широкому месту. Талия: на уровне пупка, на спокойном выдохе, живот не втягивать.</p></section>`;
+}
+function bodyBanner(){
+  return bodyDue() ? `<button class="btn block food-mini" data-act="body-open"><b>Пора сделать замеры</b><span class="x">Рука и талия, раз в 4 недели. Записать во вкладке «Еда».</span></button>` : "";
+}
+function bodyCsv(){ return [["date","arm_cm","waist_cm"], ...Object.keys(body).sort().map(d => [d, body[d].arm ?? "", body[d].waist ?? ""])].map(r => r.join(",")).join("\n") + "\n"; }
 function nutritionCsv(){
   const days = new Set([...Object.keys(food), ...Object.keys(weights)]);
   const rows = [["date","protein_g","carbs_g","fat_g","kcal","weight_kg","entries"]];
@@ -770,7 +788,14 @@ function e1For(id, k){
   const o = (S.settings.e1rm[id] || [])[k];
   return num(o);
 }
-function mainTarget(ex, w){
+/* Смит и свободная штанга ведутся раздельно. Старые записи без отметки: море = Смит, полный зал = свободная */
+const EQ_EX = new Set(["bench","squat","rdl","cg-bench"]);
+const EQ_NAME = {smith: "Смит", free: "Свободная штанга"};
+const FREE_K = .875; // первый вес на свободной штанге: на 12,5% легче Смита
+const eqDefault = place => place === "sea" ? "smith" : "free";
+const eqFor = (id, place) => EQ_EX.has(id) ? ((S.settings.barBy || {})[place + ":" + id] || eqDefault(place)) : "";
+const eqOf = (s, e) => EQ_EX.has(e.id) ? (e.eq || eqDefault(s.place)) : "";
+function mainTarget(ex, w, eq){
   const W = WEEKS[w-1], B = BLOCKS[W.b], m = MAIN[ex.id];
   let sets = W.sets, reps = W.reps, rir = W.rir;
   if (ex.id === "rdl") {
@@ -778,7 +803,8 @@ function mainTarget(ex, w){
     reps = W.b === "b3" ? "5–6" : B.test ? "5" : W.reps;
     rir = B.light ? "4" : "2";
   }
-  const ov = e1For(ex.id, B.k) ?? (B.k === 3 ? e1For(ex.id, 2) : null);
+  let ov = e1For(ex.id, B.k) ?? (B.k === 3 ? e1For(ex.id, 2) : null);
+  if (eq === "free") ov = num((S.settings.e1rmFree || {})[ex.id]) || (ov || m.plan[w-1] / W.pct) * FREE_K;
   let weight;
   if (m.bw) {
     const load = ov ? Math.max(0, Math.round((ov * W.pct - S.settings.bw) * 2) / 2) : m.load[w-1];
@@ -793,8 +819,8 @@ function mainTarget(ex, w){
   } else weight = m.plan[w-1];
   return {sets, reps, rir, rest: ex.rest, w: weight, main: true};
 }
-function target(ex, w){
-  if (ex.main) return mainTarget(ex, w);
+function target(ex, w, eq){
+  if (ex.main) return mainTarget(ex, w, eq ?? eqFor(ex.id, S.settings.place));
   const B = blockOf(w);
   let sets = ex.sets[B.k] ?? ex.sets[1], rir = ex.rir;
   if (B.light) { sets = Math.max(1, Math.ceil(sets / 2)); rir = B.test ? "3" : "4"; }
@@ -803,18 +829,24 @@ function target(ex, w){
 function sortedSessions(){ return [...S.sessions].sort((a,b) => (b.date + String(b.startedAt||0).padStart(15,"0")) > (a.date + String(a.startedAt||0).padStart(15,"0")) ? 1 : -1); }
 const isLight = s => { const b = BLOCKS[s.block] || (s.week >= 1 && WEEKS[s.week-1] ? blockOf(s.week) : null); return !!(b && b.light); };
 /* Отсчёт веса ведём от последней рабочей тренировки: облегчённые недели (−10%) не сбрасывают прогресс */
-function lastFor(exId, since){ return findLast(exId, since, true) || findLast(exId, since, false); }
-function findLast(exId, since, work){
+function lastFor(exId, since, eq){ return findLast(exId, since, true, eq) || findLast(exId, since, false, eq); }
+function findLast(exId, since, work, eq){
   for (const s of sortedSessions()) {
     if (since && s.date < since) break;
     if (work && isLight(s)) continue;
-    const e = (s.ex || []).find(x => x.id === exId);
+    const e = (s.ex || []).find(x => x.id === exId && (!eq || eqOf(s, x) === eq));
     if (e) { const done = e.sets.filter(x => x.done && (num(x.w) != null || x.r)); if (done.length) return {date:s.date, week:s.week, unit:s.unit || "kg", at:s.startedAt || 0, planned:e.target ? e.target.sets : done.length, sets:done}; }
   }
   return null;
 }
-function suggest(ex, t, w, last){
-  const base = suggestPlan(ex, t, w, last), a = S.adjust && S.adjust.ex && S.adjust.ex[ex.id];
+function suggest(ex, t, w, last, eq){
+  if (eq && !ex.main && !last) {
+    const o = lastFor(ex.id, ex.since), top = o ? Math.max(0, ...o.sets.map(x => num(x.w) || 0)) : 0;
+    if (top) return {w: round(top * (eq === "free" ? FREE_K : 1), ex.inc || 1), up: false, hint: eq === "free" ? "Первый раз на свободной штанге: начните на 12,5% легче Смита." : "Первый раз в Смите: начните с веса свободной штанги."};
+  }
+  const base = suggestPlan(ex, t, w, last);
+  if (eq === "free" && ex.main && !last) base.hint = "Первый раз на свободной штанге: вес на 12,5% легче плана для Смита. " + base.hint;
+  const a = eq === "free" ? null : S.adjust && S.adjust.ex && S.adjust.ex[ex.id];
   if (!a || w < (S.adjust.from_week || 1) || t.light) return base;
   /* Вес из разбора действует до первой тренировки после него, дальше снова обычная прогрессия */
   if (last && (S.adjust.updated_at ? last.at > Date.parse(S.adjust.updated_at) : last.date > (S.adjust.updated || ""))) return base;
@@ -856,11 +888,11 @@ function nextDayId(){
   if (!last) return ids[0];
   return ids[(ids.indexOf(last.dayId) + 1) % ids.length];
 }
-function bestE1(exId, minWeek, maxWeek){
+function bestE1(exId, minWeek, maxWeek, eq){
   let best = null;
   for (const s of S.sessions) {
     if (s.week < minWeek || s.week > maxWeek) continue;
-    const e = (s.ex || []).find(x => x.id === exId); if (!e) continue;
+    const e = (s.ex || []).find(x => x.id === exId && (!eq || eqOf(s, x) === eq)); if (!e) continue;
     for (const x of e.sets) { if (!x.done || num(x.w) == null) continue; const v = e1rm(num(x.w), num(x.r), num(x.q)); if (!best || v > best) best = v; }
   }
   return best;
@@ -919,6 +951,7 @@ function viewHome(){
   </section>`;
   h += syncBanner();
   h += foodCard();
+  h += bodyBanner();
   if (S.adjust && S.adjust.summary) h += `<section class="card"><div class="row" style="justify-content:space-between"><b>Разбор тренировок</b><span class="muted small num">${S.adjust.updated ? fmtDate(S.adjust.updated) : ""}</span></div><p class="note" style="color:var(--ink)">${esc(S.adjust.summary)}</p></section>`;
   if (S.draft) {
     const done = S.draft.ex.reduce((a,e) => a + e.sets.filter(s => s.done).length, 0);
@@ -964,6 +997,7 @@ function viewWorkout(){
       ${altLine ? `<p class="alt">${altLine}</p>` : ""}
       <p class="small muted">${/\d/.test(t.rir) ? `Запас ${esc(t.rir)} повт. · ` : ""}${t.rest ? "отдых " + fmtRest(t.rest) : "сразу к следующему"}${sup ? ` · <span class="ss">${sup}</span>` : ""}</p>
       ${e.note ? `<p class="note">${esc(e.note)}</p>` : ""}
+      ${EQ_EX.has(e.id) ? `<div class="seg mini eq" role="group" aria-label="Снаряд">${["smith","free"].map(q => `<button data-act="eq" data-i="${i}" data-v="${q}" aria-pressed="${eqOf(d, e) === q}">${EQ_NAME[q]}</button>`).join("")}</div>` : ""}
       ${e.last ? `<p class="small">Прошлый раз, ${fmtDate(e.last.date)}: <span class="num">${(e.last.unit || "kg") !== U ? UL(e.last.unit) + ": " : ""}${e.last.sets.map(s => (num(s.w) != null ? fmtU(s.w, e.last.unit) + "×" : "") + (s.r || "?") + (s.q !== "" && s.q != null ? "@" + s.q : "")).join(", ")}</span></p>` : ""}
       ${e.hint ? `<p class="hint ${e.up || e.coach ? "up" : ""}">${esc(hintU(e.hint, U))}</p>` : ""}
       ${TECH[e.id] ? `<details class="tech" data-tech="${esc(e.id)}" data-scope="w" ${S.techOpen.has("w:" + e.id) ? "open" : ""}><summary>Техника и ошибки</summary>${techBody(e.id, d.place === "sea" ? "" : "")}</details>` : ""}
@@ -1005,21 +1039,23 @@ function viewHistory(){
   const chron = [...ss].reverse(), rows = [], seen = new Set();
   for (const d of program.days) for (const ex of d.ex) {
     if (seen.has(ex.id)) continue; seen.add(ex.id);
+    for (const eq of EQ_EX.has(ex.id) ? ["smith","free"] : [""]) {
     const pts = [];
-    for (const s of chron) { const e = (s.ex || []).find(x => x.id === ex.id); if (!e) continue;
+    for (const s of chron) { const e = (s.ex || []).find(x => x.id === ex.id && (!eq || eqOf(s, x) === eq)); if (!e) continue;
       const best = e.sets.filter(x => x.done && num(x.w) != null).reduce((b, x) => { const v = e1rm(num(x.w), num(x.r), num(x.q)); return !b || v > b.v ? {v, w:num(x.w), r:num(x.r) || 0} : b; }, null);
       if (best) pts.push(best); }
-    if (pts.length) rows.push({ex, pts});
+    if (pts.length) rows.push({ex, eq, pts});
+    }
   }
   if (rows.length) {
     h += `<h2>Прогресс</h2><div class="card"><p class="small muted">e1RM по лучшему подходу: вес × (1 + (повторы + запас) / 30), как в таблице.</p>`;
     h += rows.map(r => { const l = r.pts[r.pts.length-1], f = r.pts[0], dlt = Math.round(l.v - f.v);
-      return `<div class="prog"><div><b>${esc(r.ex.main ? MAIN[r.ex.id].name : r.ex.name)}</b><div class="small muted num">${fmtW(l.w)}×${l.r} · ≈${Math.round(l.v)} кг${r.pts.length > 1 ? ` · ${dlt >= 0 ? "+" : ""}${dlt} кг` : ""}</div></div>${spark(r.pts)}</div>`; }).join("");
+      return `<div class="prog"><div><b>${esc(r.ex.main ? MAIN[r.ex.id].name : r.ex.name)}${r.eq ? " · " + EQ_NAME[r.eq] : ""}</b><div class="small muted num">${fmtW(l.w)}×${l.r} · ≈${Math.round(l.v)} кг${r.pts.length > 1 ? ` · ${dlt >= 0 ? "+" : ""}${dlt} кг` : ""}</div></div>${spark(r.pts)}</div>`; }).join("");
     h += `</div>`;
   }
   h += `<h2>Тренировки</h2>`;
   h += ss.map(s => `<details class="card sess"><summary><b>${esc(s.dayName)}</b><span class="muted num">${fmtDate(s.date)} · ${s.week ? "нед. " + s.week : "до программы"}</span></summary>
-    <table class="num">${(s.ex || []).map(e => { const done = e.sets.filter(x => x.done); return done.length ? `<tr><td>${esc(e.name)}</td><td>${done.map(x => (num(x.w) != null ? fmtU(x.w, s.unit) + (s.unit === "lb" ? " lb" : "") + "×" : "") + x.r + (x.q !== "" && x.q != null ? "@" + x.q : "")).join(", ")}</td></tr>` : ""; }).join("")}</table>
+    <table class="num">${(s.ex || []).map(e => { const done = e.sets.filter(x => x.done); return done.length ? `<tr><td>${esc(e.name)}${EQ_EX.has(e.id) ? " · " + EQ_NAME[eqOf(s, e)] : ""}</td><td>${done.map(x => (num(x.w) != null ? fmtU(x.w, s.unit) + (s.unit === "lb" ? " lb" : "") + "×" : "") + x.r + (x.q !== "" && x.q != null ? "@" + x.q : "")).join(", ")}</td></tr>` : ""; }).join("")}</table>
     ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
     ${s.id.startsWith("seed") ? "" : `<button class="linkbtn danger" style="color:var(--p-red);align-self:flex-start" data-act="del-sess" data-id="${esc(s.id)}">${S.confirm === "dels:" + s.id ? "Точно удалить эту тренировку?" : "Удалить"}</button>`}</details>`).join("");
   return h;
@@ -1061,22 +1097,23 @@ function viewProgram(){
     <label class="lbl2" for="bw">Вес тела, кг (для подтягиваний)<input id="bw" data-f="bw" inputmode="decimal" value="${fmtW(S.settings.bw)}"></label>
   </section>`;
   // main lifts table
-  h += `<h2>Базовые: веса по неделям</h2><section class="card"><div class="scroll"><table class="wtable num"><tr><th>Нед.</th><th>Подх.</th><th>Жим</th><th>Присед</th><th>Рум.</th><th>Подт. +</th></tr>`;
+  h += `<h2>Базовые: веса для Смита</h2><section class="card"><div class="scroll"><table class="wtable num"><tr><th>Нед.</th><th>Подх.</th><th>Жим</th><th>Присед</th><th>Рум.</th><th>Подт. +</th></tr>`;
   for (let i = 1; i <= WEEKS.length; i++) {
-    const W = WEEKS[i-1], mt = id => mainTarget({id, rest:0}, i);
+    const W = WEEKS[i-1], mt = id => mainTarget({id, rest:0}, i, "smith");
     h += `<tr class="${i === w ? "now" : ""}"><td>${i}</td><td>${W.sets}×${W.reps}</td><td>${fmtW(mt("bench").w)}</td><td>${fmtW(mt("squat").w)}</td><td>${fmtW(mt("rdl").w)}</td><td>${fmtW(mt("pullup").load)}</td></tr>`;
   }
   h += `</table></div>
     <p class="note">После недель 4, 8 и 12 впишите новый e1RM, и веса следующего блока пересчитаются. Пустая клетка оставляет вес из таблицы. Подсказка справа от поля: лучший e1RM из ваших записей за прошлый блок.</p>
     <div class="e1"><span></span><span class="h">e1RM Б2</span><span class="h">e1RM Б3</span><span class="h">e1RM Б4</span>`;
   for (const id of ["bench","squat","rdl","pullup"]) {
-    const s2 = bestE1(id, 1, 4), s3 = bestE1(id, 5, 8), s4 = bestE1(id, 9, 12);
+    const q = EQ_EX.has(id) ? "smith" : "", s2 = bestE1(id, 1, 4, q), s3 = bestE1(id, 5, 8, q), s4 = bestE1(id, 9, 12, q);
     h += `<span>${esc(MAIN[id].name)}<br><span class="muted small">старт ${MAIN[id].e1rm}</span></span>
       <input id="e1-${id}-1" data-f="e1" data-id="${id}" data-k="1" inputmode="decimal" placeholder="${s2 ? Math.round(s2) : "—"}" value="${fmtW(e1For(id,1))}" aria-label="${esc(MAIN[id].name)}, e1RM блока Б2">
       <input id="e1-${id}-2" data-f="e1" data-id="${id}" data-k="2" inputmode="decimal" placeholder="${s3 ? Math.round(s3) : "—"}" value="${fmtW(e1For(id,2))}" aria-label="${esc(MAIN[id].name)}, e1RM блока Б3">
       <input id="e1-${id}-3" data-f="e1" data-id="${id}" data-k="3" inputmode="decimal" placeholder="${s4 ? Math.round(s4) : "—"}" value="${fmtW(e1For(id,3))}" aria-label="${esc(MAIN[id].name)}, e1RM блока Б4">`;
   }
   h += `</div></section>`;
+  h += `<h2>Свободная штанга</h2><section class="card"><p class="note">Дома веса считаются отдельно. Пустая клетка: e1RM Смита минус 12,5%. Серая цифра в клетке: лучший e1RM из ваших записей на свободной штанге.</p><div class="row">${["bench","squat","rdl"].map(id => { const bf = bestE1(id, 1, 99, "free"); return `<label class="lbl2" for="ef-${id}" style="flex:1">${esc(MAIN[id].name)}<input id="ef-${id}" data-f="e1free" data-id="${id}" inputmode="decimal" placeholder="${bf ? Math.round(bf) : "—"}" value="${fmtW(num((S.settings.e1rmFree || {})[id]))}"></label>`; }).join("")}</div></section>`;
   for (const d of program.days) {
     h += `<h2>${esc(d.name)} · ${esc(d.title)}</h2><section class="card exl">`;
     d.ex.forEach((e, k) => {
@@ -1163,18 +1200,29 @@ function startWorkout(dayId){
   S.draft = {
     id: "s" + Date.now().toString(36), dayId, dayName: day.name, title: day.title, week: w, block: WEEKS[w-1].b,
     place: S.settings.place, unit: unitFor(S.settings.place), heavy: S.heavyWatch, date: todayISO(), startedAt: Date.now(), note: "",
-    ex: exs.map(e => {
-      const t = target(e, w), last = lastFor(e.id, e.since), sg = suggest(e, t, w, last);
-      if (S.heavyWatch && !t.light) t.rir = "3";
-      return {id: e.id, grp: e.grp, name: e.name, main: !!e.main, alt: e.alt || "", note: e.note || "", inc: e.inc,
-        base: {w: sg.w, reps: t.reps, hint: sg.hint, up: !!sg.up},
-        target: {sets:t.sets, reps:t.reps, rir:t.rir, rest:t.rest}, last, hint: sg.hint, up: sg.up, coach: !!sg.coach,
-        sets: Array.from({length: t.sets}, () => ({w: sg.w, r: "", q: "", done: false}))};
-    })
+    ex: exs.map(e => buildEx(e, w, eqFor(e.id, S.settings.place), S.heavyWatch))
   };
   applyGym(S.draft);
   saveDraft(true);
   S.view = "workout"; render(); window.scrollTo(0,0); wake();
+}
+function buildEx(e, w, eq, heavy){
+      const t = target(e, w, eq), last = lastFor(e.id, e.since, eq), sg = suggest(e, t, w, last, eq);
+      if (heavy && !t.light) t.rir = "3";
+      return {id: e.id, eq, grp: e.grp, name: e.name, main: !!e.main, alt: e.alt || "", note: e.note || "", inc: e.inc,
+        base: {w: sg.w, reps: t.reps, hint: sg.hint, up: !!sg.up},
+        target: {sets:t.sets, reps:t.reps, rir:t.rir, rest:t.rest}, last, hint: sg.hint, up: sg.up, coach: !!sg.coach,
+        sets: Array.from({length: t.sets}, () => ({w: sg.w, r: "", q: "", done: false}))};
+}
+/* Смена снаряда в идущей тренировке: пересчитать вес, выполненные подходы не трогать */
+function setEq(i, eq){
+  const d = S.draft, e = d.ex[i]; if (!e || !EQ_EX.has(e.id) || e.eq === eq) return;
+  if (e.sets.some(x => x.done)) { toast("Подходы уже отмечены. Снимите отметки, чтобы сменить снаряд."); return; }
+  const src = program.days.flatMap(x => x.ex).find(x => x.id === e.id); if (!src) return;
+  const n = buildEx(src, d.week, eq, d.heavy);
+  n.sets = e.sets.map(x => ({...x, w: n.base.w})); n.grp = e.grp; n.name = e.name;
+  d.ex[i] = n; S.settings.barBy = Object.assign({}, S.settings.barBy, {[d.place + ":" + e.id]: eq});
+  applyGym(d); saveAll(); saveDraft(true); render();
 }
 function finishWorkout(){
   const d = S.draft; if (!d) return;
@@ -1188,16 +1236,16 @@ function finishWorkout(){
 }
 function exportText(pretty){
   const settings = clone(S.settings); delete settings.sync;
-  const o = {app:"grif", version:PROGRAM_VERSION, settings, program, sessions:sortedSessions().reverse(), food, weights, plates};
+  const o = {app:"grif", version:PROGRAM_VERSION, settings, program, sessions:sortedSessions().reverse(), food, weights, plates, body};
   if (!pretty) o.exported = new Date().toISOString();
   return pretty ? JSON.stringify(o, null, 1) : JSON.stringify(o);
 }
 /* ===== синхронизация с приватным репозиторием GitHub ===== */
 const csvCell = v => { const t = String(v ?? ""); return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
 function csvText(){
-  const rows = [["date","week","block","day","exercise_id","exercise","set","weight_kg","reps","rir","heavy_watch","session_note","gym_unit"]];
+  const rows = [["date","week","block","day","exercise_id","exercise","set","weight_kg","reps","rir","heavy_watch","session_note","gym_unit","bar"]];
   for (const s of sortedSessions().reverse()) for (const e of s.ex || []) e.sets.forEach((x, j) => {
-    if (x.done) rows.push([s.date, s.week, s.block || "", s.dayName, e.id, e.name, j + 1, num(x.w) == null ? "" : Math.round(num(x.w) * 100) / 100, x.r, x.q ?? "", s.heavy ? 1 : 0, s.note || "", s.unit || "kg"]);
+    if (x.done) rows.push([s.date, s.week, s.block || "", s.dayName, e.id, e.name, j + 1, num(x.w) == null ? "" : Math.round(num(x.w) * 100) / 100, x.r, x.q ?? "", s.heavy ? 1 : 0, s.note || "", s.unit || "kg", eqOf(s, e)]);
   });
   return rows.map(r => r.map(csvCell).join(",")).join("\n") + "\n";
 }
@@ -1244,6 +1292,7 @@ function applyAdjust(a){
     S.settings.e1rm[id] = S.settings.e1rm[id] || [null, null, null];
     arr.forEach((v, k) => { if (num(v) != null && k < 4) S.settings.e1rm[id][k] = num(v); });
   }
+  if (a.e1rm_free && typeof a.e1rm_free === "object" && prev !== JSON.stringify(a)) for (const id of EQ_EX) if (num(a.e1rm_free[id]) != null) S.settings.e1rmFree = Object.assign({}, S.settings.e1rmFree, {[id]: num(a.e1rm_free[id])});
   return prev !== JSON.stringify(a);
 }
 async function sync(manual){
@@ -1256,6 +1305,7 @@ async function sync(manual){
     await writeFile("log/grif-log.json", exportText(true), "Журнал " + d);
     await writeFile("log/sets.csv", csvText(), "Подходы " + d);
     await writeFile("log/nutrition.csv", nutritionCsv(), "Питание и вес " + d);
+    if (Object.keys(body).length) await writeFile("log/body.csv", bodyCsv(), "Замеры " + d);
     const a = await readFile("plan/adjustments.json");
     let fresh = false;
     if (a && a.text) { try { fresh = applyAdjust(JSON.parse(a.text)); } catch(e) {} }
@@ -1305,6 +1355,7 @@ function doImport(txt){
   for (const s of data.sessions) if (s && s.id && !ids.has(s.id)) { S.sessions.push(s); n++; }
   if (data.food && typeof data.food === "object") for (const [d, arr] of Object.entries(data.food)) { const have = new Set((food[d] || []).map(e => e.t + e.i)); food[d] = (food[d] || []).concat((arr || []).filter(e => !have.has(e.t + e.i))); }
   if (data.weights && typeof data.weights === "object") weights = Object.assign({}, data.weights, weights);
+  if (data.body && typeof data.body === "object") body = Object.assign({}, data.body, body);
   if (Array.isArray(data.plates)) { const ids = new Set(plates.map(x => x.id)); plates = plates.concat(data.plates.filter(x => !ids.has(x.id))); }
   saveFood();
   if (data.settings) S.settings = Object.assign(S.settings, data.settings);
@@ -1363,6 +1414,7 @@ document.addEventListener("click", ev => {
     case "home": S.view = "home"; render(); break;
     case "resume": S.view = "workout"; render(); wake(); break;
     case "place": S.settings.place = b.dataset.place; saveAll(); render(); break;
+    case "eq": setEq(+b.dataset.i, b.dataset.v); break;
     case "unit": {
       const d = S.draft, u = b.dataset.v === "lb" ? "lb" : "kg"; if (!d || (d.unit || "kg") === u) break;
       d.unit = u; S.settings.unitByPlace = Object.assign({}, S.settings.unitByPlace, {[d.place]: u});
@@ -1417,6 +1469,7 @@ document.addEventListener("click", ev => {
     case "sync": sync(true); break;
     case "add-food": { const x = FOOD[b.dataset.id], q = FS.half ? 0.5 : 1; addFood([[x.id, q]]); render(); toast(`+${fmtQ(q)} ${x.short.toLowerCase()} · ${fmtG(x.p*q)} г белка`); break; }
     case "add-plate": { const pl = plates.find(x => x.id === b.dataset.id); if (pl) { addFood(pl.items, pl.name); render(); toast(`${pl.name}: +${fmtG(plateTotals(pl).p)} г белка`); } break; }
+    case "body-open": FS.day = null; S.view = "food"; render(); document.getElementById("body-card").scrollIntoView(); break;
     case "half": FS.half = b.dataset.v === "1"; render(); break;
     case "fday": { const n = addDays(FS.day || todayISO(), +b.dataset.d); FS.day = n >= todayISO() ? null : n; render(); break; }
     case "del-food": { const iso = FS.day || todayISO(), t = +b.dataset.t; food[iso] = (food[iso] || []).filter(e => e.t !== t); saveFood(); render(); break; }
@@ -1456,11 +1509,13 @@ document.addEventListener("change", ev => {
   if (f === "heavy") { S.heavyWatch = t.checked; }
   if (f === "start" && t.value) { S.settings.startDate = t.value; saveAll(); render(); }
   if (f === "weight") { const iso = FS.day || todayISO(), v = num(t.value); if (v && v > 30 && v < 250) { weights[iso] = v; if (iso === todayISO()) S.settings.bw = v; } else if (!t.value.trim()) delete weights[iso]; saveFood(); saveAll(); render(); }
+  if (f === "body") { const iso = FS.day || todayISO(), v = num(t.value), o = Object.assign({}, body[iso]); if (v && v > 15 && v < 200) o[t.dataset.k] = v; else if (!t.value.trim()) delete o[t.dataset.k]; Object.keys(o).length ? body[iso] = o : delete body[iso]; saveFood(); render(); }
   if (f === "ptarget") { const v = parseInt(t.value); if (v > 0) { S.settings.proteinTarget = v; saveAll(); render(); } }
   if (f === "ktarget") { const v = parseInt(t.value); if (v > 0) { S.settings.kcalTarget = v; saveAll(); render(); } }
   if (f === "sync-repo") { S.settings.sync.repo = t.value.trim(); S.settings.sync.error = null; saveAll(); }
   if (f === "sync-token" && t.value.trim()) { LS.set("token", t.value.trim()); t.value = ""; S.settings.sync.error = null; saveAll(); render(); toast("Ключ сохранён на телефоне"); sync(true); }
   if (f === "bw") { const v = num(t.value); if (v) { S.settings.bw = v; saveAll(); render(); } }
+  if (f === "e1free") { S.settings.e1rmFree = Object.assign({}, S.settings.e1rmFree, {[t.dataset.id]: num(t.value)}); saveAll(); render(); toast("Веса пересчитаны"); }
   if (f === "e1") { const id = t.dataset.id, k = +t.dataset.k, v = num(t.value); S.settings.e1rm[id] = S.settings.e1rm[id] || [null,null,null]; S.settings.e1rm[id][k] = v; saveAll(); render(); toast(v ? "Веса пересчитаны" : "Вернул веса из таблицы"); }
 });
 document.addEventListener("toggle", ev => {
