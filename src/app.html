@@ -73,6 +73,9 @@ p{margin:0}
 .tgt{font-family:var(--display);font-size:20px;font-weight:800;white-space:nowrap}
 .hint{font-size:14px;color:var(--warn);font-weight:500}
 .hint.up{color:var(--ok)}
+.rec{display:flex;flex-wrap:wrap;gap:2px 10px;padding:10px 12px;border-radius:10px;border:1px solid var(--ok);color:var(--ok);font-size:14px}
+.rec b{font-size:15px}
+.rectag{color:var(--ok);font-weight:700;white-space:nowrap}
 .alt{font-size:14px;color:var(--muted)}
 .ss{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
 .sets{display:flex;flex-direction:column;gap:6px}
@@ -884,6 +887,22 @@ function bestE1(exId, minWeek, maxWeek, eq){
   return best;
 }
 
+/* ===== рекорды: лучший e1RM в базовых, Смит и свободная штанга отдельно ===== */
+const recE1 = x => { const w = num(x.w), r = num(x.r); return x.done && w && r ? e1rm(w, r, Math.min(num(x.q) || 0, 3)) : 0; }; // незаписанный запас = 0, больше 3 не засчитываем: оценка неточная
+const recBest = sets => Math.max(0, ...sets.map(recE1));
+const REC_MIN = .5;
+function recordOf(s, e){
+  if (!MAIN[e.id]) return null;
+  const v = recBest(e.sets); if (!v) return null;
+  const eq = eqOf(s, e), key = x => x.date + String(x.startedAt || 0).padStart(15, "0"), me = key(s);
+  let prev = 0;
+  for (const o of S.sessions) if (o.id !== s.id && key(o) < me) for (const x of o.ex || []) if (x.id === e.id && eqOf(o, x) === eq) prev = Math.max(prev, recBest(x.sets));
+  return prev && v >= prev + REC_MIN ? {v, prev} : null;
+}
+const recName = (s, e) => MAIN[e.id].name + (EQ_EX.has(e.id) ? " · " + EQ_NAME[eqOf(s, e)] : "");
+function recHtml(s, e){ const r = recordOf(s, e); return r ? `<b>Новый рекорд</b><span class="num">e1RM ≈ ${fmtW(Math.round(r.v*10)/10)} кг, было ${fmtW(Math.round(r.prev*10)/10)}</span>` : ""; }
+function paintRec(i){ const el = document.querySelector(`[data-rec="${i}"]`); if (!el) return; const h = recHtml(S.draft, S.draft.ex[i]); el.innerHTML = h; el.hidden = !h; }
+
 /* ===== saving ===== */
 function saveAll(){
   const ok = LS.set("sessions", S.sessions) & LS.set("settings", S.settings) & LS.set("program", program);
@@ -997,7 +1016,7 @@ function viewWorkout(){
         <button class="ck" data-act="done" data-i="${i}" data-j="${j}" aria-pressed="${s.done}" aria-label="Подход ${j+1} выполнен">✓</button>
       </div>`;
     });
-    h += `</div><div class="row" style="justify-content:space-between"><button class="linkbtn" data-act="addset" data-i="${i}">+ подход</button>${e.sets.length > 1 ? `<button class="linkbtn" style="color:var(--muted)" data-act="rmset" data-i="${i}">− убрать подход</button>` : ""}</div>
+    h += `</div>${MAIN[e.id] ? (r => `<div class="rec" data-rec="${i}" role="status" ${r ? "" : "hidden"}>${r}</div>`)(recHtml(d, e)) : ""}<div class="row" style="justify-content:space-between"><button class="linkbtn" data-act="addset" data-i="${i}">+ подход</button>${e.sets.length > 1 ? `<button class="linkbtn" style="color:var(--muted)" data-act="rmset" data-i="${i}">− убрать подход</button>` : ""}</div>
     </section>`;
   });
   h += `<label class="small muted" for="note">Заметка к тренировке</label>
@@ -1041,7 +1060,7 @@ function viewHistory(){
   }
   h += `<h2>Тренировки</h2>`;
   h += ss.map(s => `<details class="card sess"><summary><b>${esc(s.dayName)}</b><span class="muted num">${fmtDate(s.date)} · ${s.week ? "нед. " + s.week : "до программы"}</span></summary>
-    <table class="num">${(s.ex || []).map(e => { const done = e.sets.filter(x => x.done); return done.length ? `<tr><td>${esc(e.name)}${EQ_EX.has(e.id) ? " · " + EQ_NAME[eqOf(s, e)] : ""}</td><td>${done.map(x => (num(x.w) != null ? fmtU(x.w, s.unit) + (s.unit === "lb" ? " lb" : "") + "×" : "") + x.r + (x.q !== "" && x.q != null ? "@" + x.q : "")).join(", ")}</td></tr>` : ""; }).join("")}</table>
+    <table class="num">${(s.ex || []).map(e => { const done = e.sets.filter(x => x.done); return done.length ? `<tr><td>${esc(e.name)}${EQ_EX.has(e.id) ? " · " + EQ_NAME[eqOf(s, e)] : ""}${recordOf(s, e) ? ` <span class="rectag">рекорд</span>` : ""}</td><td>${done.map(x => (num(x.w) != null ? fmtU(x.w, s.unit) + (s.unit === "lb" ? " lb" : "") + "×" : "") + x.r + (x.q !== "" && x.q != null ? "@" + x.q : "")).join(", ")}</td></tr>` : ""; }).join("")}</table>
     ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
     ${s.id.startsWith("seed") ? "" : `<button class="linkbtn danger" style="color:var(--p-red);align-self:flex-start" data-act="del-sess" data-id="${esc(s.id)}">${S.confirm === "dels:" + s.id ? "Точно удалить эту тренировку?" : "Удалить"}</button>`}</details>`).join("");
   return h;
@@ -1217,7 +1236,8 @@ function finishWorkout(){
   S.sessions = S.sessions.filter(x => x.id !== s.id).concat(s);
   S.draft = null; LS.set("draft", null); saveAll();
   S.timer = null; S.heavyWatch = false; S.view = "home"; render(); window.scrollTo(0,0);
-  toast("Тренировка сохранена");
+  const recs = s.ex.filter(e => recordOf(s, e)).map(e => recName(s, e));
+  toast(recs.length ? "Тренировка сохранена. Новый рекорд: " + recs.join(", ") : "Тренировка сохранена");
   setTimeout(() => sync(false), 1500);
 }
 function exportText(pretty){
@@ -1487,7 +1507,7 @@ document.addEventListener("input", ev => {
   if (f === "w" || f === "r" || f === "q") {
     const s = S.draft.ex[+t.dataset.i].sets[+t.dataset.j];
     s[f] = f === "w" ? (fromU(num(t.value), S.draft.unit) ?? "") : t.value.replace(/\D/g, "");
-    saveDraft();
+    saveDraft(); paintRec(+t.dataset.i);
   }
 });
 document.addEventListener("change", ev => {
