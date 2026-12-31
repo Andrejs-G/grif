@@ -87,6 +87,9 @@ p{margin:0}
 .tgt{font-family:var(--display);font-size:20px;font-weight:800;white-space:nowrap}
 .hint{font-size:14px;color:var(--warn);font-weight:500}
 .hint.up{color:var(--ok)}
+.ftrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px 0;border-top:1px solid var(--line)}.ftrow .nm{flex:1;min-width:0}.ftrow select{width:100%;padding:12px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.ftg{display:flex;align-items:center;gap:4px;color:var(--muted)}.ftg input{width:70px;padding:10px 6px;font-size:16px;text-align:center}
+.ftrec{display:flex;flex-direction:column;gap:6px}.ftrec .btn{padding:10px 12px;font-size:14px;font-weight:500;text-align:left;white-space:normal}
 .rec{display:flex;flex-wrap:wrap;gap:2px 10px;padding:10px 12px;border-radius:10px;border:1px solid var(--ok);color:var(--ok);font-size:14px}
 .rec b{font-size:15px}
 .rectag{color:var(--ok);font-weight:700;white-space:nowrap}
@@ -646,6 +649,279 @@ const FOODS = [
   {id:"soda", g:"quick", name:"Сок или сладкий напиток 0,3 л", short:"Сок", hint:"0,3 л", p:0, c:30, f:0}
 ];
 const FOOD = Object.fromEntries(FOODS.map(x => [x.id, x]));
+let foodAlias = LS.get("foodalias", {});   // слово пользователя → продукт
+let foodRecent = LS.get("foodrecent", []); // последние записи словами
+/* ===== Еда словами: «картошка варёная с кулак, куриное филе с ладонь» → граммы и БЖУ. Работает без интернета ===== */
+/* На 100 г готового продукта: белок, углеводы, жиры. Средние справочные значения, порции на глаз */
+const KINDS = {
+  meat:{def:"palm", palm:100, fist:130, plate:200, piece:100, portion:120, spoon:30, handful:60, can:200},
+  side:{def:"fist", palm:100, fist:150, plate:300, piece:80, portion:200, spoon:30, handful:40, glass:180, pack:100},
+  veg:{def:"fist", palm:60, fist:90, plate:200, piece:80, portion:120, spoon:25, handful:40, glass:130, can:200},
+  soup:{def:"plate", fist:200, plate:300, portion:300, spoon:15, glass:250},
+  drink:{def:"glass", plate:300, piece:250, portion:250, glass:250, spoon:15, can:330, bottle:500, pack:200},
+  fruit:{def:"piece", palm:100, fist:120, plate:250, piece:130, portion:130, handful:80, glass:150, spoon:20},
+  bread:{def:"piece", palm:60, fist:60, plate:100, piece:35, portion:70, handful:30},
+  fat:{def:"tbsp", thumb:10, piece:10, portion:10, spoon:12, tbsp:12, tsp:5, handful:20, fist:60, plate:60},
+  nuts:{def:"handful", palm:30, fist:60, piece:2, portion:30, handful:30, spoon:12, plate:100, pack:100},
+  dairy:{def:"portion", palm:100, fist:150, plate:200, piece:100, portion:150, spoon:25, glass:250, pack:200, can:150},
+  sweet:{def:"piece", palm:60, fist:80, plate:120, piece:30, portion:60, handful:40, spoon:15, pack:100}
+};
+/* id, название, вид, [Б,У,Ж], слова (основы; «=» точное слово; пробел: слова подряд), свои порции */
+const DB = [
+  ["chicken-breast","Куриное филе","meat",[31,0,3.6],"кури филе|кури груд|филе кури|груд кури|=грудка|=грудки|=грудку|=филе"],
+  ["chicken-thigh","Курица, бедро или ножка","meat",[25,0,10],"кури бедр|кури нож|кури окор|кури голен|бедр кури|=бедро|=бедра|=бедрышко|окороч|голен",{piece:90}],
+  ["chicken","Курица","meat",[27,0,8],"кури|=кура|=куры|=куру|цыпл"],
+  ["wings","Крылья куриные","meat",[25,0,18],"кури крыл|крыл|крылыш",{piece:35}],
+  ["turkey","Индейка","meat",[29,0,4],"индей|индюш"],
+  ["beef","Говядина","meat",[27,0,12],"говя|телят|говяж"],
+  ["steak","Стейк","meat",[27,0,14],"стейк|бифштекс",{piece:200,portion:200,def:"palm"}],
+  ["pork","Свинина","meat",[27,0,15],"свин|отбивн|карбонад"],
+  ["shashlik","Шашлык","meat",[25,1,16],"шашлык",{portion:200}],
+  ["lamb","Баранина","meat",[25,0,20],"баран|ягнят"],
+  ["meat","Мясо","meat",[27,0,12],"мяс|жарко|гуляш|бефстрог|рагу"],
+  ["duck","Утка","meat",[19,0,28],"=утка|=утки|=утку|утин"],
+  ["liver","Печень","meat",[26,5,6],"печен говя|печен кури|=печень|=печени|печенк"],
+  ["mince","Фарш","meat",[24,0,16],"фарш"],
+  ["cutlet","Котлета","meat",[17,9,14],"котлет|фрикад|тефтел|биточ|наггет",{piece:80,def:"piece"}],
+  ["sausage","Сосиски","meat",[12,3,24],"сосис|сардел|шпикач",{piece:50,def:"piece"}],
+  ["salami","Колбаса","meat",[14,2,28],"колбас|салями|сервелат",{piece:15,def:"palm",palm:50,portion:50}],
+  ["ham","Ветчина","meat",[18,2,6],"ветчин|буженин",{piece:20,palm:50,portion:50}],
+  ["bacon","Бекон","meat",[34,1,42],"бекон",{piece:10,palm:40,portion:30,def:"portion"}],
+  ["salmon","Лосось","meat",[22,0,13],"красн рыб|лосос|семг|форел|кижуч|горбуш|=кета|=кеты|=кету"],
+  ["whitefish","Белая рыба","meat",[23,0,2],"треск|=хек|=хека|минта|=судак|=судака|камбал|палтус|тилап|пикш|окун|пангас|дорад|сибас"],
+  ["tuna","Тунец","meat",[26,0,1.5],"тунец|тунц",{can:130}],
+  ["herring","Сельдь, скумбрия","meat",[19,0,16],"сельд|селед|скумбр|=сайра|=сайры|сардин|шпрот",{can:170,piece:25,palm:80}],
+  ["fish","Рыба","meat",[22,0,6],"рыб"],
+  ["shrimp","Креветки","meat",[24,0,1],"кревет|кальмар|морепрод|=краб|=краба|мидии|=мидий",{piece:10,handful:60}],
+  ["crabstick","Крабовые палочки","meat",[7,14,1],"крабов палоч|крабов",{piece:20}],
+  ["caviar","Икра","meat",[28,3,14],"=икра|=икры|=икру",{spoon:15,def:"spoon"}],
+  ["egg","Яйцо","meat",[12.6,1,10.6],"яйц|=яиц|яичек|=яйка",{piece:52,def:"piece",portion:104}],
+  ["fried-egg","Яичница","meat",[13.6,1,15],"яичниц|глазун",{piece:50,portion:120,plate:150,def:"portion",palm:100}],
+  ["omelet","Омлет","meat",[10.5,2,13],"омлет",{piece:60,portion:150,plate:180,def:"portion"}],
+  ["potato","Картофель варёный","side",[2,20,.1],"картош|картоф",{piece:90}],
+  ["potato-fried","Картофель жареный","side",[3,29,10],"жарен картош|жарен картоф|картош жарен|картоф жарен"],
+  ["fries","Картофель фри","side",[3.4,38,15],"картош фри|картоф фри|=фри",{portion:120,plate:180,def:"portion"}],
+  ["mash","Картофельное пюре","side",[2,16,4],"картоф пюр|пюр картоф|пюр картош|=пюре|=пюрешка|=пюрешку"],
+  ["rice","Рис","side",[2.7,28,.3],"рис каш|каш рис|=рис|=риса|=рисом|=рису|рисов"],
+  ["buckwheat","Гречка","side",[4,21,1],"гречн каш|каш гречн|гречк|гречн|гречу"],
+  ["pasta","Макароны","side",[5.5,29,1],"макарон|паст|спагет|=вермишель|=вермишели|=рожки|=рожков|лапш"],
+  ["bulgur","Булгур, перловка, киноа","side",[3.5,22,.8],"булгур|перлов|кускус|=киноа|=кус|пшен каш|каш пшен|=пшено|пшенич каш|ячнев|=полба"],
+  ["oats","Овсянка","side",[3,14,2.5],"овся каш|каш овся|овся|геркулес",{plate:280,portion:250,def:"plate"}],
+  ["semolina","Манная каша","side",[3,16,3],"манн каш|каш манн|=манка|=манки|=манку|манн",{plate:280,portion:250,def:"plate"}],
+  ["porridge","Каша","side",[3,17,2.5],"=каша|=каши|=кашу|=кашей|=кашка",{plate:280,portion:250,def:"plate"}],
+  ["plov","Плов","side",[7,22,9],"плов",{def:"plate",portion:250}],
+  ["pasta-meat","Макароны по-флотски","side",[10,23,9],"макарон по флотск|флотск",{def:"plate",portion:250}],
+  ["pelmeni","Пельмени","side",[11,25,12],"пельмен|=манты|=мант|хинкал|=равиоли",{piece:12,portion:200,plate:250,def:"plate"}],
+  ["vareniki","Вареники","side",[5,28,3],"вареник",{piece:25,portion:200,plate:250,def:"plate"}],
+  ["cabbage-roll","Голубцы","side",[7,9,7],"голубц|голубец|перец фарширов|перц фарширов|фарширов перц|фарширов перец",{piece:130,def:"piece"}],
+  ["beans","Фасоль, чечевица","side",[8.5,21,.6],"фасол|чечев|=нут|=нута|=бобы|=бобов|=горох|=гороха",{can:240}],
+  ["corn","Кукуруза","side",[3.3,20,1.4],"кукуруз",{spoon:20}],
+  ["pizza","Пицца","side",[11,31,10],"пицц",{piece:110,def:"piece"}],
+  ["lasagna","Лазанья","side",[8,13,8],"лазан",{portion:250,plate:300,def:"portion"}],
+  ["burger","Бургер","side",[13,24,12],"бургер|гамбург|чизбург|шаурм|шаверм",{piece:220,def:"piece"}],
+  ["sushi","Суши, роллы","side",[6,28,3],"=суши|ролл",{piece:30,portion:200,def:"portion"}],
+  ["veg-mix","Овощи","veg",[1.5,6,.3],"овощ"],
+  ["stew-veg","Тушёные овощи","veg",[1.5,8,4],"тушен овощ|овощ тушен|овощ рагу|рагу овощ|=лечо|=аджапсандал"],
+  ["cucumber","Огурец","veg",[.7,3,.1],"огур",{piece:100}],
+  ["tomato","Помидор","veg",[.9,4,.2],"помидор|томат",{piece:120}],
+  ["cabbage","Капуста","veg",[1.5,6,.2],"капуст"],
+  ["stew-cabbage","Тушёная капуста","veg",[2,8,3.5],"тушен капуст|капуст тушен",{fist:130}],
+  ["broccoli","Брокколи, цветная капуста","veg",[2.5,6,.4],"брокк|цветн капуст|стручков фасол|фасол стручков|спарж"],
+  ["carrot","Морковь","veg",[.9,9,.2],"морков",{piece:80}],
+  ["beet","Свёкла","veg",[1.7,10,.2],"свекл|свекол"],
+  ["pepper","Перец сладкий","veg",[1,6,.3],"=перец|=перца|=перцы|болгарск перц|болгарск перец",{piece:130}],
+  ["zucchini","Кабачок, баклажан","veg",[1,5,3],"кабач|баклаж|цукини"],
+  ["mushrooms","Грибы","veg",[3,4,3],"гриб|шампин"],
+  ["onion","Лук, зелень","veg",[1.2,8,.1],"=лук|=лука|=луком|зелень|укроп|петруш|чеснок",{fist:50,piece:80,def:"spoon",spoon:15}],
+  ["peas","Зелёный горошек","veg",[5,13,.4],"горошек|горошк",{spoon:20}],
+  ["avocado","Авокадо","veg",[2,8.5,15],"авокадо",{piece:140,def:"piece"}],
+  ["olives","Оливки","veg",[.8,6,11],"олив|маслин",{piece:4,handful:30,def:"handful"}],
+  ["pickles","Соленья, квашеная капуста","veg",[1,4,.1],"квашен капуст|капуст квашен|квашен|солен огур|огур солен|маринован"],
+  ["salad","Салат овощной","veg",[1.3,5,5],"=салат|=салата|=салатик|=салатом",{def:"plate",plate:200,portion:180,fist:100}],
+  ["salad-mayo","Салат с майонезом","veg",[5,8,13],"оливье|салат с майонез|салат майонез|=шуба|=шубы|=шубу",{def:"plate",plate:200,portion:180,fist:130}],
+  ["greek","Греческий салат","veg",[4,5,10],"греческ салат|салат греческ|греческ",{def:"plate",plate:200,portion:180,fist:120}],
+  ["vinegret","Винегрет","veg",[1.6,9,6],"винегрет",{def:"plate",plate:200,portion:180,fist:130}],
+  ["caesar","Салат Цезарь","veg",[10,8,14],"салат цезар|цезар",{def:"plate",plate:220,portion:220}],
+  ["borscht","Борщ","soup",[3,6,3.5],"борщ|=щи|=щей|свекольник"],
+  ["pea-soup","Гороховый суп","soup",[4.5,9,3],"горохов суп|суп горохов|суп чечев|чечев суп|горохов"],
+  ["solyanka","Солянка","soup",[5,3,6],"солянк|харчо|рассольник"],
+  ["fish-soup","Рыбный суп","soup",[4,4,1.5],"рыбн суп|суп рыбн|=уха|=ухи|=уху"],
+  ["cream-soup","Суп-пюре","soup",[2,7,4],"суп пюр|крем суп|суп крем"],
+  ["broth","Бульон","soup",[2,.5,1.5],"кури бульон|бульон",{def:"glass"}],
+  ["okroshka","Окрошка","soup",[4,5,3],"окрошк"],
+  ["soup","Суп","soup",[3,5,2.5],"=суп|=супа|=супчик|=супом|=супу|похлеб"],
+  ["bread","Хлеб","bread",[8,47,2.5],"хлеб|=батон|=батона|=булка|=булки|=булку|бутерб|тост|лаваш|сэндвич|сендвич"],
+  ["rye","Хлеб чёрный","bread",[6.6,42,1.5],"черн хлеб|хлеб черн|ржан хлеб|хлеб ржан|ржан|бородин"],
+  ["crisp","Хлебцы","bread",[10,70,3],"хлебц|сухар|сушк|крекер",{piece:10}],
+  ["pancake","Блины","bread",[6,30,8],"блин|оладь|оладуш|панкейк",{piece:50}],
+  ["pie","Пирожок","bread",[7,35,10],"пирожо|пирожк|беляш|чебурек|самс|хачапур",{piece:100}],
+  ["butter","Масло сливочное","fat",[.8,.8,82],"сливочн масл|масл сливочн|=масло|=масле|=масла|=маслом|=маслица",{spoon:15,tbsp:15,def:"thumb"}],
+  ["oil","Масло растительное","fat",[0,0,100],"растител масл|масл растител|оливков масл|масл оливков|подсолн масл|масл подсолн|подсолн"],
+  ["mayo","Майонез","fat",[1,3,67],"майонез",{tbsp:15,spoon:15}],
+  ["sourcream","Сметана","fat",[2.7,3.5,20],"сметан",{tbsp:20,spoon:20,tsp:10,glass:250}],
+  ["ketchup","Кетчуп","fat",[1.5,24,.2],"кетчуп|томатн соус|соус томатн|томатн паст|паст томатн|аджик|горчиц",{tbsp:17,spoon:17}],
+  ["sauce","Соус","fat",[1.5,8,18],"=соус|=соуса|=соусом|подлив",{tbsp:20,spoon:20,def:"tbsp"}],
+  ["lard","Сало","fat",[2,0,89],"=сало|=сала|=салом|=сальца",{piece:15,def:"piece"}],
+  ["milk","Молоко","drink",[3,4.8,2.5],"молок"],
+  ["kefir","Кефир","drink",[3.3,4.5,2.5],"кефир|ряженк|=айран|простокваш"],
+  ["yogurt","Йогурт","dairy",[5,6,3],"йогурт|=скир",{def:"can",can:130,pack:130,portion:150}],
+  ["tvorog","Творог","dairy",[17,3,5],"творог|творож",{def:"pack",fist:170,portion:180}],
+  ["syrniki","Сырники","dairy",[15,20,11],"сырник|творож запекан|запекан творож|запекан",{piece:65,def:"piece",portion:180}],
+  ["cheese","Сыр","dairy",[25,1,28],"=сыр|=сыра|=сыром|=сыру|=сырок|моцарел|=брынза|=брынзы|=фета|=фету|пармезан",{piece:20,portion:30,palm:50,fist:80,plate:80,handful:30,def:"portion"}],
+  ["whey","Протеин","dairy",[75,8,6],"протеин|=изолят|=казеин",{scoop:32,def:"scoop",portion:32,spoon:15,glass:32,piece:32}],
+  ["bar","Протеиновый батончик","sweet",[33,35,14],"протеин батон|протеинов батон",{piece:60}],
+  ["apple","Яблоко, груша","fruit",[.4,13,.2],"яблок|=яблочко|=груша|=груши|=грушу|=груш",{piece:170}],
+  ["banana","Банан","fruit",[1.1,23,.3],"банан",{piece:120}],
+  ["orange","Апельсин, грейпфрут","fruit",[.9,11,.1],"апельс|грейпф|помело",{piece:170}],
+  ["mandarin","Мандарин, киви","fruit",[.9,13,.3],"мандар|=киви|=слива|=сливы|=сливу|=слив|абрикос",{piece:75}],
+  ["peach","Персик, нектарин","fruit",[.9,10,.3],"персик|нектар|=манго",{piece:150}],
+  ["berries","Ягоды","fruit",[.8,10,.4],"ягод|клубник|малин|черник|голубик|вишн|черешн|смородин|клюкв",{def:"handful"}],
+  ["grapes","Виноград","fruit",[.7,17,.2],"виноград",{def:"handful",handful:100}],
+  ["melon","Арбуз, дыня","fruit",[.7,8,.2],"арбуз|=дыня|=дыни|=дыню|ананас",{piece:200}],
+  ["dried","Сухофрукты","fruit",[2.5,65,.5],"сухофр|=финик|=финики|=фиников|кураг|изюм|чернослив",{piece:8,handful:40,def:"handful"}],
+  ["fruit","Фрукты","fruit",[.7,13,.3],"фрукт"],
+  ["nuts","Орехи","nuts",[18,15,54],"орех|орешк|миндал|кешью|фундук|фисташ|арахис|семеч|семен"],
+  ["pb","Арахисовая паста","nuts",[25,16,50],"арахисов паст|паст арахисов",{spoon:16,def:"spoon"}],
+  ["chocolate","Шоколад","sweet",[6,55,33],"шоколад|конфет",{piece:12,portion:25}],
+  ["cookies","Печенье","sweet",[6.5,68,18],"=печенье|=печенья|=печеньем|печенюш|вафл|пряник",{piece:15}],
+  ["cake","Торт, пирожное","sweet",[5,45,20],"=торт|=торта|=тортик|пирожн|кекс|маффин|круасс|пирог|пирог|чизкейк|булоч|пончик",{piece:90}],
+  ["icecream","Мороженое","sweet",[3.7,23,12],"морожен",{piece:80,portion:100}],
+  ["honey","Мёд, варенье","sweet",[.5,75,0],"=мед|=меда|=медом|=меду|варенье|варенья|вареньем|джем|повидл|сгущ",{piece:15,def:"spoon"}],
+  ["sugar","Сахар","sweet",[0,100,0],"сахар",{spoon:8,tsp:5,tbsp:15,piece:5,def:"tsp"}],
+  ["chips","Чипсы","sweet",[6,53,33],"чипс|=снеки",{handful:25,def:"handful",pack:80}],
+  ["muesli","Мюсли, хлопья","sweet",[9,68,8],"мюсли|хлопь|гранол",{fist:50,handful:30,plate:60,portion:50,def:"fist"}],
+  ["sweet","Сладкое","sweet",[6,62,18],"сладк|десерт|=батончик|=батончика|=халва|=халвы|зефир",{piece:50,def:"piece"}],
+  ["juice","Сок","drink",[.4,11,.1],"=сок|=сока|=соком|морс|компот|нектар"],
+  ["soda","Сладкая газировка","drink",[0,10.5,0],"=кола|=колы|=колу|=пепси|=фанта|=фанты|=спрайт|лимонад|газиров|энергет",{def:"can"}],
+  ["beer","Пиво","drink",[.4,9.5,0],"=пиво|=пива|=пивом",{def:"bottle",can:500}],
+  ["wine","Вино","drink",[.1,16,0],"=вино|=вина|=вином",{glass:150}],
+  ["coffee-milk","Кофе с молоком","drink",[1.8,2.8,1.6],"кофе с молок|капучин|латте|какао|чай с молок"],
+  ["water","Чай, кофе, вода","drink",[0,0,0],"=чай|=чая|=чаю|=чаем|кофе|=вода|=воды|=воду|=водой|минералк|=эспрессо|американо"]
+].map(([id, name, kind, m, words, u]) => ({id, name, kind, m, u: Object.assign({}, KINDS[kind], u), pats: words.split("|").map(p => p.split(" ")) }));
+const DBI = Object.fromEntries(DB.map(x => [x.id, x]));
+const UNITS = [["кулак|кулач","fist"],["ладон|ладош","palm"],["тарел|миск|блюд|пиал","plate"],["горст|жмен|пригорш","handful"],["столов лож","tbsp"],["чайн лож|=чл","tsp"],["лож","spoon"],
+  ["стакан|круж|чашк|чашеч|бокал","glass"],["кусо|куск|ломт|ломот|=штук|=штука|=штуки|=штуку|=штучки|=шт|долек|дольк|зубчик","piece"],["порци","portion"],["=палец|=пальца","thumb"],
+  ["банк|баноч","can"],["пачк|пачек|упаков","pack"],["бутыл","bottle"],["мерн лож|=мерная|=мерную|=мерных|=мерные|=мерка|=мерки|скуп","scoop"]].map(([w, u]) => ({u, pats: w.split("|").map(p => p.split(" "))}));
+const GRAMS = {"г":1,"гр":1,"грамм":1,"грамма":1,"граммов":1,"грам":1,"кг":1000,"кило":1000,"килограмм":1000,"мл":1,"миллилитров":1,"л":1000,"литр":1000,"литра":1000};
+const NUMS = {"один":1,"одна":1,"одно":1,"одну":1,"одной":1,"два":2,"две":2,"пара":2,"пару":2,"три":3,"четыре":4,"пять":5,"шесть":6,"семь":7,"восемь":8,"девять":9,"десять":10,"двух":2,"трех":3,"четырех":4,"пяти":5,"шести":6,"двумя":2,"тремя":3,"одного":1,"полтора":1.5,"полторы":1.5,"пол":.5,"половина":.5,"половину":.5,"половинка":.5,"половинку":.5,"четверть":.25,"треть":.33};
+const SIZES = [[/^(огромн)/,1.6],[/^(больш|крупн|полн)/,1.3],[/^(маленьк|небольш|мелк|мал(ая|ый|ую|ое)$)/,.7],[/^(средн)/,1]];
+const DRY = /^(сух(ой|ая|ую|ого|ие|их|ое|ом)|сыр(ой|ая|ого|ых|ую|ые))$/;
+const FILL = /^(размер\S*|примерно|около|где|то|где-то|допустим|например|порядка|съел\S*|ел|ела|поел\S*|выпил\S*|пил|на|в|во|с|со|и|из|от|по|без|к|у|а|ну|это|был\S*|еще|плюс|потом|затем|утр\S*|дн[её]м|вечер\S*|завтрак\S*|обед\S*|ужин\S*|перекус\S*|сегодня|вчера|мне|я|мой|моя|мою|как|так|же|самое|вар[её]н\S*|отварн\S*|запеч\S*|туш[её]н\S*|пар\S{0,2}|гриль|гриле|жар[её]н\S*|свеж\S*|домашн\S*|горяч\S*|холодн\S*|обычн\S*|чуть|немного|раз|целая|целый|целое|целую|полная|полный|полную|зелен\S*|бел\S{2,3}|черн\S{2,3}|красн\S*|нежирн\S*|жирн\S*|постн\S*|кожи|кожей|сахара|соли)$/;
+const stemHit = (word, st) => st[0] === "=" ? word === st.slice(1) : word.startsWith(st);
+const FTOK = /\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?\s*%|\d+(?:[.,]\d+)?|½|¼|[а-яa-z]+(?:-[а-яa-z]+)*|[,;.+\n]/g;
+/* Самое длинное совпадение основ с позиции i */
+function bestAt(tk, i){
+  let best = null;
+  const test = (pats, make) => { for (const p of pats) { let ok = true, len = 0; for (let k = 0; k < p.length; k++) { const w = tk[i+k]; if (!w || !w.w || !stemHit(w.w, p[k])) { ok = false; break; } len += p[k][0] === "=" ? p[k].length + 1 : p[k].length; } if (ok && (!best || len > best.len)) best = {len, n: p.length, ...make}; } };
+  for (const f of DB) test(f.pats, {f});
+  for (const u of UNITS) test(u.pats, {u: u.u});
+  const al = foodAlias[tk[i].w]; if (al && DBI[al]) return {len: 99, n: 1, f: DBI[al]};
+  return best;
+}
+const ABSORB = {soup:["meat","side","veg"], salad:["veg"], cutlet:["meat"], liver:["meat"], syrniki:["dairy"], juice:["fruit","veg"], pie:["meat","side","veg","fruit","dairy"], cake:["fruit","dairy"], yogurt:["fruit"], broth:["meat"], pancake:[], pelmeni:["meat"], vareniki:["side","dairy","veg","fruit"], pizza:["meat","dairy"], "cream-soup":["veg","meat","side"], jam:[]};
+const GENERIC = {steak:["meat"], mince:["meat"], shashlik:["meat"], porridge:["side"], fish:["meat"], meat:["meat"], fruit:["fruit"], "veg-mix":["veg"], "chicken-breast":["meat"], sweet:["sweet"], nuts:["nuts"]};
+function parseFood(text){
+  const raw = String(text).toLowerCase().replace(/ё/g, "е").replace(/\bпо-флотски/g, "по флотски"), tk = [];
+  for (const m of raw.replace(/-/g, " ").match(FTOK) || []) {
+    if (/^[,;.+\n]$/.test(m)) tk.push({sep: true});
+    else if (/%$/.test(m)) continue;
+    else if (/^\d+\s*\//.test(m)) { const [a, b] = m.split("/").map(Number); tk.push({num: b ? a / b : a}); }
+    else if (m === "½" || m === "¼") tk.push({num: m === "½" ? .5 : .25});
+    else if (/^\d/.test(m)) tk.push({num: parseFloat(m.replace(",", "."))});
+    else { const h = m.match(/^пол(тарел\S*|кулак\S*|стакан\S*|порци\S*|ладон\S*|пачк\S*|бутыл\S*|банк\S*|лож\S*|литр\S*|кило\S*|банан\S*|яблок\S*)$/); if (h) { tk.push({num: .5}); tk.push({w: h[1].replace(/^кило.*/, "кг")}); } else tk.push({w: m}); }
+  }
+  // 1. метки
+  const ev = []; let seg = 0;
+  for (let i = 0; i < tk.length; i++) {
+    const t = tk[i];
+    if (t.sep) { seg++; continue; }
+    if (t.num != null) { ev.push({k: "num", v: t.num, seg, i}); continue; }
+    const w = t.w, prev = tk[i-1] && tk[i-1].w;
+    if (GRAMS[w] && ev.length && ev[ev.length-1].k === "num" && ev[ev.length-1].i === i - 1) { ev.push({k: "g", v: GRAMS[w], seg, i}); continue; }
+    if (NUMS[w] != null) { ev.push({k: "num", v: NUMS[w], seg, i}); continue; }
+    if (w === "и") { ev.push({k: "and", seg, i}); continue; }
+    const sz = SIZES.find(x => x[0].test(w)); if (sz) { ev.push({k: "size", v: sz[1], seg, i}); continue; }
+    if (DRY.test(w)) { ev.push({k: "dry", seg, i}); continue; }
+    const b = bestAt(tk, i);
+    if (b && b.f) {
+      if (prev === "на" && (b.f.id === "butter" || b.f.id === "oil")) { ev.push({k: "fried", seg, i}); i += b.n - 1; continue; }
+      if (prev === "без" || (prev === "на" && ["milk","water"].includes(b.f.id) && ev.some(x => x.k === "food" && x.seg === seg && x.f.id !== "whey"))) { i += b.n - 1; continue; }
+      ev.push({k: "food", f: b.f, seg, i, end: i + b.n - 1, prep: prev}); i += b.n - 1; continue;
+    }
+    if (b) { ev.push({k: "unit", u: b.u, seg, i}); i += b.n - 1; continue; }
+    if (/^жар[е]н|^обжар/.test(w)) { ev.push({k: "fried", seg, i}); continue; }
+    if (FILL.test(w) || w.length < 3) continue;
+    ev.push({k: "unk", w, seg, i});
+  }
+  // «омлет из 3 яиц»: яйца уже в блюде; «салат из огурцов и помидоров»: овощи уже в салате
+  for (let a = 0; a < ev.length; a++) {
+    const x = ev[a]; if (x.k !== "food") continue;
+    if (x.f.id === "omelet" || x.f.id === "fried-egg") { const b = ev.findIndex((z, q) => q > a && q <= a + 2 && z.k === "food" && z.seg === x.seg); if (b > 0 && ev[b].f.id === "egg" && (b === a + 1 || ev[a+1].k === "num")) { ev.splice(b, 1, ...(b > a + 1 ? [{k: "unit", u: "piece", seg: x.seg, i: x.end}] : [])); } }
+    if (x.f.id === "salad") { let y; while ((y = ev[a+1]) && y.seg === x.seg && ((y.k === "food" && y.f.kind === "veg") || (y.k === "and" && ev[a+2] && ev[a+2].k === "food" && ev[a+2].f.kind === "veg" && ev[a+2].seg === x.seg))) ev.splice(a + 1, y.k === "and" ? 2 : 1); }
+  }
+  // 2. «суп куриный», «каша гречневая», «филе трески»: одно блюдо, а не два
+  for (let a = 0; a < ev.length; a++) {
+    const x = ev[a]; if (x.k !== "food") continue;
+    const y = ev[a+1]; if (!y || y.k !== "food" || y.seg !== x.seg || y.i - x.end > 2) continue;
+    if (y.i - x.end === 2 && !["из","с","со"].includes(y.prep)) continue;
+    const near = y.i - x.end === 1, from = y.prep === "из";
+    const eats = (p, q) => (ABSORB[p.f.id] || []).includes(q.f.kind);
+    const gen = (p, q) => (GENERIC[p.f.id] || []).includes(q.f.kind) && p.f.id !== q.f.id;
+    let keep = (near || from) && x.f.id === y.f.id ? x : null;
+    if (keep) ; else if (eats(x, y) || (near && eats(y, x))) keep = eats(x, y) ? x : y;
+    else if ((near || from) && gen(x, y)) keep = y; else if (near && gen(y, x)) keep = x;
+    if (keep) { ev.splice(a, 2, {...keep, i: x.i, end: y.end}); a--; }
+  }
+  // 3. кому принадлежат порции
+  const foods = ev.filter(x => x.k === "food"), items = foods.map(x => ({x, a: []})), lost = [];
+  const segHas = s => foods.some(f => f.seg === s);
+  let lead = [];
+  const style = {}; // порядок внутри фразы: «200 г риса» или «рис 200 г»
+  for (const s of new Set(ev.map(e => e.seg))) { const q = ev.filter(e => e.seg === s && ["food","num","g","unit"].includes(e.k)); style[s] = q.length && q[0].k !== "food" ? "pre" : "post"; }
+  let cur = -1;
+  for (let a = 0; a < ev.length; a++) {
+    const e = ev[a];
+    if (e.k === "food") { cur++; if (lead.length) { items[cur].a.push(...lead); lead = []; } continue; }
+    if (e.k === "and") continue;
+    if (e.k === "unk") { if (segHas(e.seg)) lost.push(e.w); else { const l = items.find(z => z.unkSeg === e.seg); l ? l.w += " " + e.w : items.push({unkSeg: e.seg, w: e.w, a: [], at: cur}); } continue; }
+    if (!segHas(e.seg)) { const u = items.find(z => z.unkSeg === e.seg) || (ev.some(z => z.k === "unk" && z.seg === e.seg) ? null : undefined);
+      if (u) u.a.push(e); else if (u === null) { items.push({unkSeg: e.seg, w: "", a: [e], at: cur}); } else if (cur >= 0) { const c = items[cur]; if (!(c.a.some(z => z.k === "g") && e.k !== "g")) c.a.push(e); } else lead.push(e); continue; }
+    const nf = ev.slice(a + 1).find(z => z.k === "food"), nextIn = nf && nf.seg === e.seg, prevIn = cur >= 0 && items[cur].x && items[cur].x.seg === e.seg;
+    if (!prevIn) { nextIn ? lead.push(e) : 0; continue; }
+    if (!nextIn) { items[cur].a.push(e); continue; }
+    const andHere = ev.slice(0, a).reverse().find(z => z.k === "and" || z.k === "food"), afterAnd = andHere && andHere.k === "and";
+    const andNext = ev.slice(a + 1, ev.indexOf(nf)).some(z => z.k === "and");
+    const bare = e.k === "num" && ev[a+1] === nf; // «курица ладонь 2 яйца»
+    const had = items[cur].a.some(z => z.k === "unit" || z.k === "g");
+    (afterAnd || (!andNext && (style[e.seg] === "pre" ? had || true : bare))) ? lead.push(e) : items[cur].a.push(e);
+  }
+  items.sort((p, q) => (p.x ? foods.indexOf(p.x) : p.at + .5) - (q.x ? foods.indexOf(q.x) : q.at + .5));
+  return {items: items.map(z => z.x ? sizeFood(z.x.f, z.a) : {unk: z.w || "?", a: z.a}).filter(Boolean), lost: [...new Set(lost)]};
+}
+function sizeFood(f, a){
+  let g = null, n = null, unit = null, size = 1, dry = false, fried = false;
+  for (let k = 0; k < a.length; k++) { const e = a[k];
+    if (e.k === "num") { const nx = a[k+1]; if (nx && nx.k === "g") { g = (g || 0) + e.v * nx.v; k++; } else n = n == null ? e.v : n < 1 || e.v < 1 ? n * e.v : e.v; }
+    else if (e.k === "unit") { if (!unit || unit === "portion") unit = e.u; }
+    else if (e.k === "size") size *= e.v; else if (e.k === "dry") dry = true; else if (e.k === "fried") fried = true; }
+  if (f.id === "potato" && fried) { f = DBI["potato-fried"]; fried = false; }
+  let u = unit;
+  if (g == null) {
+    if (!u) u = n != null && f.u.piece && !["side","soup"].includes(f.kind) ? "piece" : f.u.def;
+    if (n != null && !unit && f.u.def === "piece") u = "piece";
+    let one = f.u[u] ?? (u === "tbsp" ? 15 : u === "tsp" ? 5 : u === "scoop" ? 30 : u === "thumb" ? 10 : u === "can" ? 200 : u === "bottle" ? 500 : u === "pack" ? 150 : f.u[f.u.def]);
+    g = one * (n ?? 1) * size;
+  } else if (n != null && n <= 10) g *= n;
+  let m = f.m.slice();
+  if (dry && DRY_K[f.id]) m = m.map(v => v * DRY_K[f.id]);
+  const addFat = fried && ["meat","side","veg"].includes(f.kind) && !["fried-egg","omelet","cutlet","fries","bacon","potato-fried","steak"].includes(f.id);
+  if (addFat) m[2] += 5;
+  return {id: f.id, n: f.name + (dry && DRY_K[f.id] ? ", сухой вес" : addFat ? ", с маслом" : ""), g: Math.max(1, g < 50 ? Math.round(g) : Math.round(g / 5) * 5), m};
+}
+const DRY_K = {rice:2.7, buckwheat:3, pasta:2.4, bulgur:3, beans:2.6, oats:4.3, semolina:4.4, porridge:4};
+const macroOf = x => ({p: x.m[0]*x.g/100, c: x.m[1]*x.g/100, f: x.m[2]*x.g/100});
+/* Запись дня: порция рукой {i,q} или продукт из текста {i:"~id", g, m, n} */
+const foodOf = e => e.m ? {name: `${e.n}, ${e.g} г`, ...macroOf(e)} : FOOD[e.i];
 const kcalOf = x => 4*x.p + 4*x.c + 9*x.f;
 const DEFAULT_PLATES = [
   {id:"galley", name:"Обед с камбуза", items:[["palm-meat",1],["fist-carb",1.5],["fist-veg",1],["thumb-fat",1]]},
@@ -657,14 +933,14 @@ let food = LS.get("food", {});        // {"YYYY-MM-DD": [{i, q, t, p?}]}
 let weights = LS.get("weights", {});  // {"YYYY-MM-DD": kg}
 let body = LS.get("body", {});        // {"YYYY-MM-DD": {arm, waist}} см
 let plates = LS.get("plates", null) || clone(DEFAULT_PLATES);
-const FS = {day: null, half: false, builder: null, editPlates: false};
+const FS = {text: "", parsed: null, day: null, half: false, builder: null, editPlates: false};
 const fmtG = v => String(Math.round(v)).replace(".", ",");
 const fmtQ = q => q === 0.5 ? "½" : String(q).replace(".5", "½").replace(/^0½$/, "½");
 function saveFood(){ LS.set("food", food); LS.set("weights", weights); LS.set("plates", plates); LS.set("body", body); }
 function addDays(iso, n){ const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0,10); }
 function dayTotals(iso){
   const t = {p:0, c:0, f:0, k:0};
-  for (const e of food[iso] || []) { const x = FOOD[e.i]; if (!x) continue; t.p += x.p*e.q; t.c += x.c*e.q; t.f += x.f*e.q; }
+  for (const e of food[iso] || []) { const x = foodOf(e); if (!x) continue; t.p += x.p*e.q; t.c += x.c*e.q; t.f += x.f*e.q; }
   t.k = 4*t.p + 4*t.c + 9*t.f;
   return t;
 }
@@ -716,6 +992,7 @@ function viewFood(){
     <div class="macros num"><span><b>≈ ${fmtG(T.k)}</b> ккал из ${G.k}</span><span>У ${fmtG(T.c)} г</span><span>Ж ${fmtG(T.f)} г</span></div>
     <span class="pbar thin" aria-hidden="true"><i style="width:${kp}%"></i></span>
   </section>`;
+  h += foodTextCard();
   h += `<div class="row" style="justify-content:space-between"><h2>Тарелки</h2><span class="row"><button class="linkbtn" data-act="plate-edit">${FS.editPlates ? "готово" : "изменить"}</button><button class="linkbtn" data-act="plate-new">+ своя</button></span></div>`;
   if (FS.editPlates) h += `<p class="note">Нажмите тарелку, чтобы изменить её состав.</p>`;
   if (FS.builder) h += plateBuilder();
@@ -727,8 +1004,8 @@ function viewFood(){
   // log of the day, grouped by tap
   const groups = []; for (const e of food[iso] || []) { const g = groups[groups.length-1]; if (g && g.t === e.t) g.items.push(e); else groups.push({t: e.t, p: e.p, items: [e]}); }
   h += `<h2>Записано за день</h2><section class="card">`;
-  h += groups.length ? groups.slice().reverse().map(g => { let pr = 0, kc = 0; g.items.forEach(e => { const x = FOOD[e.i]; if (x) { pr += x.p*e.q; kc += kcalOf(x)*e.q; } });
-      const label = g.p ? g.p : g.items.map(e => (e.q !== 1 ? fmtQ(e.q) + " × " : "") + (FOOD[e.i] ? FOOD[e.i].name : e.i)).join(", ");
+  h += groups.length ? groups.slice().reverse().map(g => { let pr = 0, kc = 0; g.items.forEach(e => { const x = foodOf(e); if (x) { pr += x.p*e.q; kc += kcalOf(x)*e.q; } });
+      const label = g.p ? g.p : g.items.map(e => (e.q !== 1 ? fmtQ(e.q) + " × " : "") + (foodOf(e) ? foodOf(e).name : e.i)).join(", ");
       return `<div class="frow"><span class="muted num small">${new Date(g.t).toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"})}</span><span class="nm">${esc(label)}</span><span class="num small">${fmtG(pr)} г · ${fmtG(kc)}</span><button class="xbtn" data-act="del-food" data-t="${g.t}" aria-label="Удалить запись">✕</button></div>`; }).join("")
     : `<p class="note">Пока пусто. Нажмите тарелку или порцию выше: одна кнопка — одна запись.</p>`;
   h += `</section>`;
@@ -745,6 +1022,39 @@ function viewFood(){
     <label class="lbl2" for="tk" style="flex:1">Калории, ориентир<input id="tk" data-f="ktarget" inputmode="numeric" value="${G.k}"></label></div>
     <p class="note">Калории — оценка, точнее покажет средний вес за неделю. Порции рукой дают точность около ±20%.</p></section>`;
   return h;
+}
+/* Поле «Что вы ели»: текст → проверка → запись */
+const ftMacro = x => { const m = macroOf(x); return `Б ${fmtG(m.p)} · У ${fmtG(m.c)} · Ж ${fmtG(m.f)} · ≈${fmtG(kcalOf(m))} ккал`; };
+function ftSum(){ const s = {p:0, c:0, f:0}; FS.parsed.items.forEach(x => { if (x.unk) return; const m = macroOf(x); s.p += m.p; s.c += m.c; s.f += m.f; }); return `<b>Итого: ${fmtG(s.p)} г белка</b> · углеводы ${fmtG(s.c)} г · ≈${fmtG(kcalOf(s))} ккал`; }
+function foodTextCard(){
+  const P = FS.parsed;
+  let h = `<h2>Что вы ели</h2><section class="card"><textarea id="ftext" data-f="ftext" rows="3" aria-label="Что вы ели" placeholder="Картошка варёная с кулак, куриное филе с ладонь, тарелка гречки">${esc(FS.text)}</textarea>
+    <button class="btn primary block center" data-act="ft-parse">Посчитать</button>`;
+  if (!P && !FS.text && foodRecent.length) h += `<div class="ftrec"><span class="small muted">Недавнее</span>${foodRecent.slice(0, 5).map((x, k) => `<button class="btn" data-act="ft-recent" data-k="${k}">${esc(x)}</button>`).join("")}</div>`;
+  if (P) {
+    if (!P.items.length) h += `<p class="note">Не нашёл продуктов. Напишите, например: «рис с кулак, рыба с ладонь».</p>`;
+    let ok = 0;
+    h += P.items.map((x, k) => {
+      if (x.unk) return `<div class="ftrow"><div class="nm"><b>${esc(x.unk)}</b><div class="small" style="color:var(--warn)">Не знаю такой продукт. На что похоже?</div></div><button class="xbtn" data-act="ft-del" data-k="${k}" aria-label="Убрать">✕</button>
+        <select data-f="ftpick" data-k="${k}" aria-label="На что похоже: ${esc(x.unk)}"><option value="">Выберите</option>${[...DB].sort((a, b) => a.name.localeCompare(b.name, "ru")).map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select></div>`;
+      ok++;
+      return `<div class="ftrow"><div class="nm"><b>${esc(x.n)}</b><div class="small muted num" data-ftm="${k}">${ftMacro(x)}</div></div>
+        <label class="ftg"><input id="ftg-${k}" data-f="ftg" data-k="${k}" class="num" inputmode="numeric" value="${x.g}" aria-label="${esc(x.n)}, граммы">г</label><button class="xbtn" data-act="ft-del" data-k="${k}" aria-label="Убрать">✕</button></div>`; }).join("");
+    if (P.lost.length) h += `<p class="note">Не учёл слова: ${esc(P.lost.join(", "))}.</p>`;
+    if (ok) h += `<p class="num" id="ftsum">${ftSum()}</p><p class="small muted">Вес порций на глаз. Знаете точнее, исправьте граммы.</p><button class="btn primary block center" data-act="ft-add">Записать</button>`;
+    h += `<button class="btn ghost block center" data-act="ft-clear">Очистить</button>`;
+  }
+  return h + `</section>`;
+}
+function ftParse(){ FS.parsed = FS.text.trim() ? parseFood(FS.text) : null; }
+function ftAdd(){
+  const good = FS.parsed.items.filter(x => !x.unk && x.g > 0), left = FS.parsed.items.filter(x => x.unk); if (!good.length) return;
+  const iso = FS.day || todayISO(), t0 = Date.now(); food[iso] = food[iso] || [];
+  let pr = 0; good.forEach((x, k) => { pr += macroOf(x).p; food[iso].push({i: "~" + x.id, q: 1, t: t0 + k, g: x.g, n: x.n, m: x.m.map(v => Math.round(v * 100) / 100)}); });
+  const txt = FS.text.trim().replace(/\s+/g, " ").slice(0, 140);
+  foodRecent = [txt, ...foodRecent.filter(x => x !== txt)].slice(0, 5); LS.set("foodrecent", foodRecent);
+  FS.parsed = left.length ? {items: left, lost: []} : null; if (!left.length) FS.text = "";
+  saveFood(); render(); toast(`Записано: ${fmtG(pr)} г белка`);
 }
 function tile(x){ return `<button class="ftile" data-act="add-food" data-id="${x.id}"><b>${FS.half ? "+½ " : "+ "}${esc(x.short)}</b><span>${esc(x.hint)}</span><span class="num">${fmtG(x.p*(FS.half ? .5 : 1))} г белка</span></button>`; }
 function plateTotals(pl){ const t = {p:0, k:0}; for (const [i, q] of pl.items) { const x = FOOD[i]; if (x) { t.p += x.p*q; t.k += kcalOf(x)*q; } } return t; }
@@ -777,7 +1087,7 @@ function bodyCsv(){ return [["date","arm_cm","waist_cm"], ...Object.keys(body).s
 function nutritionCsv(){
   const days = new Set([...Object.keys(food), ...Object.keys(weights)]);
   const rows = [["date","protein_g","carbs_g","fat_g","kcal","weight_kg","entries"]];
-  for (const d of [...days].sort()) { const T = dayTotals(d), items = (food[d] || []).map(e => `${e.q}x${e.i}`).join(" ");
+  for (const d of [...days].sort()) { const T = dayTotals(d), items = (food[d] || []).map(e => e.m ? `${e.g}g:${e.i.slice(1)}` : `${e.q}x${e.i}`).join(" ");
     rows.push([d, Math.round(T.p), Math.round(T.c), Math.round(T.f), Math.round(T.k), weights[d] ?? "", items]); }
   return rows.map(r => r.map(csvCell).join(",")).join("\n") + "\n";
 }
@@ -1256,7 +1566,7 @@ function finishWorkout(){
 }
 function exportText(pretty){
   const settings = clone(S.settings); delete settings.sync;
-  const o = {app:"grif", version:PROGRAM_VERSION, settings, program, sessions:sortedSessions().reverse(), food, weights, plates, body};
+  const o = {app:"grif", version:PROGRAM_VERSION, settings, program, sessions:sortedSessions().reverse(), food, weights, plates, body, foodAlias};
   if (!pretty) o.exported = new Date().toISOString();
   return pretty ? JSON.stringify(o, null, 1) : JSON.stringify(o);
 }
@@ -1375,6 +1685,7 @@ function doImport(txt){
   for (const s of data.sessions) if (s && s.id && !ids.has(s.id)) { S.sessions.push(s); n++; }
   if (data.food && typeof data.food === "object") for (const [d, arr] of Object.entries(data.food)) { const have = new Set((food[d] || []).map(e => e.t + e.i)); food[d] = (food[d] || []).concat((arr || []).filter(e => !have.has(e.t + e.i))); }
   if (data.weights && typeof data.weights === "object") weights = Object.assign({}, data.weights, weights);
+  if (data.foodAlias && typeof data.foodAlias === "object") { foodAlias = Object.assign({}, data.foodAlias, foodAlias); LS.set("foodalias", foodAlias); }
   if (data.body && typeof data.body === "object") body = Object.assign({}, data.body, body);
   if (Array.isArray(data.plates)) { const ids = new Set(plates.map(x => x.id)); plates = plates.concat(data.plates.filter(x => !ids.has(x.id))); }
   saveFood();
@@ -1490,6 +1801,11 @@ document.addEventListener("click", ev => {
     case "add-food": { const x = FOOD[b.dataset.id], q = FS.half ? 0.5 : 1; addFood([[x.id, q]]); render(); toast(`+${fmtQ(q)} ${x.short.toLowerCase()} · ${fmtG(x.p*q)} г белка`); break; }
     case "add-plate": { const pl = plates.find(x => x.id === b.dataset.id); if (pl) { addFood(pl.items, pl.name); render(); toast(`${pl.name}: +${fmtG(plateTotals(pl).p)} г белка`); } break; }
     case "body-open": FS.day = null; S.view = "food"; render(); document.getElementById("body-card").scrollIntoView(); break;
+    case "ft-parse": ftParse(); if (!FS.parsed) toast("Сначала напишите, что вы ели"); render(); break;
+    case "ft-recent": FS.text = foodRecent[+b.dataset.k] || ""; ftParse(); render(); break;
+    case "ft-del": FS.parsed.items.splice(+b.dataset.k, 1); if (!FS.parsed.items.length) FS.parsed = null; render(); break;
+    case "ft-add": ftAdd(); break;
+    case "ft-clear": FS.text = ""; FS.parsed = null; render(); break;
     case "half": FS.half = b.dataset.v === "1"; render(); break;
     case "fday": { const n = addDays(FS.day || todayISO(), +b.dataset.d); FS.day = n >= todayISO() ? null : n; render(); break; }
     case "del-food": { const iso = FS.day || todayISO(), t = +b.dataset.t; food[iso] = (food[iso] || []).filter(e => e.t !== t); saveFood(); render(); break; }
@@ -1515,6 +1831,11 @@ function armConfirm(){ clearTimeout(confirmT); confirmT = setTimeout(() => { if 
 document.addEventListener("input", ev => {
   const t = ev.target, f = t.dataset && t.dataset.f; if (!f) return;
   if (f === "heavy") { S.heavyWatch = t.checked; return; }
+  if (f === "ftext") { FS.text = t.value; return; }
+  if (f === "ftg" && FS.parsed) { // без перерисовки: иначе касание «Записать» сразу после ввода теряется
+    const v = num(t.value), x = FS.parsed.items[+t.dataset.k]; if (!(v > 0 && v < 5000)) return;
+    x.g = Math.round(v); document.querySelector(`[data-ftm="${t.dataset.k}"]`).textContent = ftMacro(x); document.getElementById("ftsum").innerHTML = ftSum(); return;
+  }
   if (f === "pl-name" && FS.builder) { FS.builder.name = t.value; return; }
   if (!S.draft) return;
   if (f === "note") { S.draft.note = t.value; saveDraft(); return; }
@@ -1529,6 +1850,7 @@ document.addEventListener("change", ev => {
   if (f === "heavy") { S.heavyWatch = t.checked; }
   if (f === "start" && t.value) { S.settings.startDate = t.value; saveAll(); render(); }
   if (f === "weight") { const iso = FS.day || todayISO(), v = num(t.value); if (v && v > 30 && v < 250) { weights[iso] = v; if (iso === todayISO()) S.settings.bw = v; } else if (!t.value.trim()) delete weights[iso]; saveFood(); saveAll(); render(); }
+  if (f === "ftpick" && t.value && FS.parsed) { const k = +t.dataset.k, x = FS.parsed.items[k], w = x.unk.split(" ").sort((a, b) => b.length - a.length)[0]; if (w.length >= 3) { foodAlias[w] = t.value; LS.set("foodalias", foodAlias); } FS.parsed.items[k] = sizeFood(DBI[t.value], x.a); FS.parsed.items[k].n = x.unk[0].toUpperCase() + x.unk.slice(1); render(); }
   if (f === "body") { const iso = FS.day || todayISO(), v = num(t.value), o = Object.assign({}, body[iso]); if (v && v > 15 && v < 200) o[t.dataset.k] = v; else if (!t.value.trim()) delete o[t.dataset.k]; Object.keys(o).length ? body[iso] = o : delete body[iso]; saveFood(); render(); }
   if (f === "ptarget") { const v = parseInt(t.value); if (v > 0) { S.settings.proteinTarget = v; saveAll(); render(); } }
   if (f === "ktarget") { const v = parseInt(t.value); if (v > 0) { S.settings.kcalTarget = v; saveAll(); render(); } }
